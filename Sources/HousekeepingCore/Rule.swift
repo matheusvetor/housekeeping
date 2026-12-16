@@ -101,17 +101,20 @@ public struct Rule: Sendable, Codable, Hashable, Identifiable {
 
 /// One item that a rule says can be removed.
 public struct Finding: Sendable, Hashable, Identifiable {
-    public var id: URL { url }
+    public var id: String { ruleID + ":" + url.path }
     public let ruleID: String
     public let url: URL
+    /// Shown instead of the file name when the item is not a single file (e.g. Docker).
+    public let label: String?
     /// Allocated size on disk, in bytes.
     public let bytes: Int64
     /// Newest modification date found inside the item.
     public let lastModified: Date?
 
-    public init(ruleID: String, url: URL, bytes: Int64, lastModified: Date?) {
+    public init(ruleID: String, url: URL, label: String? = nil, bytes: Int64, lastModified: Date?) {
         self.ruleID = ruleID
         self.url = url
+        self.label = label
         self.bytes = bytes
         self.lastModified = lastModified
     }

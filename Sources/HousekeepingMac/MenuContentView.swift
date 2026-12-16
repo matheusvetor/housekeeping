@@ -11,6 +11,10 @@ struct MenuContentView: View {
             SummaryHeader(model: model)
                 .padding(16)
             Divider()
+            if !model.blockedRules.isEmpty {
+                AccessNotice(rules: model.blockedRules)
+                    .padding([.horizontal, .top], 12)
+            }
             content
             Divider()
             footer
@@ -220,7 +224,7 @@ private struct FindingRow: View {
     var body: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(finding.url.lastPathComponent)
+                Text(finding.label ?? finding.url.lastPathComponent)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 if let modified = finding.lastModified {
@@ -239,7 +243,7 @@ private struct FindingRow: View {
             .buttonStyle(.borderless)
             .opacity(hovered ? 1 : 0)
             .help("Show in Finder")
-            .accessibilityLabel("Show \(finding.url.lastPathComponent) in Finder")
+            .accessibilityLabel("Show \(finding.label ?? finding.url.lastPathComponent) in Finder")
         }
         .font(.callout)
         .padding(.horizontal, 6)
@@ -262,6 +266,35 @@ private struct FindingRow: View {
 
     private func reveal() {
         NSWorkspace.shared.activateFileViewerSelecting([finding.url])
+    }
+}
+
+/// Explains which categories were skipped and how to unlock them.
+private struct AccessNotice: View {
+    let rules: [Rule]
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "lock.shield")
+                .font(.title3)
+                .foregroundStyle(.tint)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Full Disk Access needed")
+                    .font(.callout.weight(.medium))
+                Text("To check \(rules.map(\.title).formatted(.list(type: .and))). Housekeeping only reads sizes and dates, never file contents.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Open Privacy Settings") {
+                    NSWorkspace.shared.open(FullDiskAccess.settingsURL)
+                }
+                .controlSize(.small)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.accentColor.opacity(0.08)))
+        .accessibilityElement(children: .combine)
     }
 }
 

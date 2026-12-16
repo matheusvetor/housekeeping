@@ -10,7 +10,7 @@ App de macOS na barra de menus que, de tempos em tempos, varre o disco e **lista
 
 | Caminho | O que é |
 |---|---|
-| `Sources/HousekeepingCore/` | Regras, varredura e disco. **Sem SwiftUI/AppKit.** `Rule`, `Finding`, `SafetyLevel`, `RuleCatalog`, `DiskScanner`, `DiskInfo` |
+| `Sources/HousekeepingCore/` | Regras, varredura e disco. **Sem SwiftUI/AppKit.** `Rule`, `Finding`, `SafetyLevel`, `RuleCatalog`, `DiskScanner`, `DiskInfo`, `FullDiskAccess`, `DockerProbe` |
 | `Sources/HousekeepingMac/` | App: `MenuBarExtra` (`HousekeepingApp`), `AppModel` (`@Observable @MainActor`), `ScanScheduler`, `MenuContentView` |
 | `Tests/HousekeepingCoreTests/` | Swift Testing, com árvores temporárias de arquivos |
 | `Resources/Info.plist` | `LSUIElement = true`, bundle id `com.vetor.housekeeping` |
@@ -40,6 +40,7 @@ make clean
 ## Regras
 
 1. **Nunca excluir, mover, esvaziar nem renomear arquivos do usuário.** Nenhum código de produção chama `removeItem`, `trashItem`, `moveItem` ou executa comandos de limpeza. Ações permitidas: mostrar no Finder, copiar o caminho, copiar o comando oficial sugerido (`suggestedCommand`, nunca executado) e ignorar o item.
+   - **Única exceção a "não executar comandos":** comandos de **leitura** fixos no código. Hoje só `docker system df --format '{{json .}}'` (`DockerProbe.arguments`, com teste). Adicionar outro exige o mesmo: argumentos fixos, só leitura, timeout e teste.
 2. **Toda regra tem fonte.** Cada `Rule` do catálogo tem `safety`, `sideEffect` (o que acontece se remover), `sources` (página oficial lida, de preferência da Apple ou do fabricante da ferramenta) e `checkedOn`. Nunca escrever regra de memória. Na dúvida, o nível é `review` ou `caution`.
 3. **Varredura só leitura e barata.** Não seguir links simbólicos, não atravessar volumes, usar o tamanho alocado (`totalFileAllocatedSize`), prioridade `.utility`, respeitar cancelamento e o `shouldDefer` do agendador. Sem varrer na bateria por padrão.
 4. **Privacidade.** Nada sai do Mac. Sem telemetria e sem rede. O conteúdo dos arquivos nunca é lido, só metadados. Full Disk Access é opcional, e a regra declara se precisa dele (`requiresFullDiskAccess`).

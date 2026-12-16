@@ -1,6 +1,6 @@
 # 019 — Docker: imagens, contêineres e cache sem uso
 
-**Status:** planejada
+**Status:** em andamento (medição e comandos prontos)
 
 ## Objetivo
 O Docker costuma ser o maior consumidor escondido de disco de quem desenvolve: imagens antigas, contêineres parados, volumes órfãos e cache de build. Tudo fica dentro de um único arquivo de disco da VM do Docker Desktop, que o Finder mostra como um bloco só. Mostrar quanto disso pode ser recuperado e como.
@@ -16,9 +16,16 @@ O Docker costuma ser o maior consumidor escondido de disco de quem desenvolve: i
   | Cache de build | safe | `docker builder prune` |
 
 - Um resumo "Tudo de uma vez": `docker system prune -a`, com o aviso de que ele não apaga volumes sem `--volumes`.
-- Também mostra o tamanho do arquivo de disco da VM e explica que ele **não encolhe na hora** depois do prune. O Docker Desktop devolve o espaço aos poucos.
-- Se o Docker não estiver instalado, o cartão não aparece. Se estiver instalado mas parado, aparece "Docker parado: abra o Docker para medir" e só o tamanho do arquivo de disco.
+- A FAQ do Docker diz que "pode levar alguns minutos" para o espaço voltar ao Mac; isso está no texto do efeito. Mostrar o tamanho do `Docker.raw` ficou para depois (exige FDA).
+- Se o Docker não estiver instalado ou estiver parado, os cartões não aparecem. (Aviso "Docker parado" fica para depois.)
 - **O app nunca roda os comandos de prune.** Só copia.
+
+## Feito
+- `DockerProbe` roda `docker system df --format '{{json .}}'` (timeout de 10 s; nada se o Docker não estiver instalado ou estiver parado) e cria um item por tipo com espaço recuperável.
+- Regras `docker.images` (safe, `docker image prune -a`), `docker.containers` (review, `docker container prune`), `docker.volumes` (caution, `docker volume prune --all`, porque sem `--all` só os anônimos saem e o número não bateria) e `docker.build-cache` (safe, `docker builder prune -a`).
+- Fontes conferidas em 16/12/2026 na documentação do Docker (df, prune de cada tipo, FAQ do Docker Desktop para Mac).
+- "Mostrar no Finder" abre a pasta do arquivo de disco do Docker Desktop.
+- Exceção registrada no `CLAUDE.md`.
 
 ## Implementação
 - Medição: `docker system df --format '{{json .}}'`, que é só leitura e traz `Type`, `Size` e `Reclaimable` por tipo. Rodar com `Process`, com timeout curto (5 s), só se o binário existir (`/usr/local/bin/docker`, `/opt/homebrew/bin/docker` ou `~/.docker/bin/docker`).
@@ -32,7 +39,8 @@ O Docker costuma ser o maior consumidor escondido de disco de quem desenvolve: i
 - [ ] Os números batem com o `docker system df` no terminal
 - [ ] Sem Docker instalado: nada aparece e nada falha
 - [ ] Docker parado: nenhum travamento (timeout respeitado)
-- [ ] Nenhum comando além da allowlist de leitura é executado (teste)
+- [x] Nenhum comando além da allowlist de leitura é executado (teste)
+- [x] Parse testado com a saída real do `docker system df`
 
 ## Notas / dúvidas em aberto
 - Fontes a conferir antes de implementar (regra do catálogo): [docker system df](https://docs.docker.com/reference/cli/docker/system/df/), [docker system prune](https://docs.docker.com/reference/cli/docker/system/prune/), [docker image prune](https://docs.docker.com/reference/cli/docker/image/prune/), [docker builder prune](https://docs.docker.com/reference/cli/docker/builder/prune/), e a página do Docker Desktop sobre uso de disco no Mac.

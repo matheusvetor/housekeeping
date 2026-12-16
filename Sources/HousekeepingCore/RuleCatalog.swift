@@ -8,6 +8,7 @@ public enum RuleCatalog {
     public static let builtIn: [Rule] = [
         xcodeDerivedData, xcodeDeviceSupport, xcodeArchives,
         homebrew, pip, goBuild,
+        dockerImages, dockerContainers, dockerVolumes, dockerBuildCache,
         trash, oldDownloads, iosBackups,
         userCaches,
     ]
@@ -95,6 +96,71 @@ public enum RuleCatalog {
         checkedOn: "2026-12-16"
     )
 
+    // Docker rules have no paths: `DockerProbe` measures them with `docker system df`.
+    private static func dockerSource(_ command: String) -> RuleSource {
+        RuleSource(
+            title: "Docker: docker \(command)",
+            url: URL(string: "https://docs.docker.com/reference/cli/docker/\(command.replacingOccurrences(of: " ", with: "/"))/")!
+        )
+    }
+
+    private static let dockerDisk = RuleSource(
+        title: "Docker Desktop for Mac FAQ: disk image",
+        url: URL(string: "https://docs.docker.com/desktop/troubleshoot-and-support/faqs/macfaqs/")!
+    )
+
+    public static let dockerImages = Rule(
+        id: "docker.images",
+        title: "Docker images not in use",
+        symbol: "shippingbox.fill",
+        sideEffect: "Images no container uses; Docker pulls or builds them again when needed. Space comes back to the Mac after a few minutes.",
+        paths: [],
+        granularity: .path,
+        safety: .safe,
+        suggestedCommand: "docker image prune -a",
+        sources: [dockerSource("image prune"), dockerSource("system df"), dockerDisk],
+        checkedOn: "2026-12-16"
+    )
+
+    public static let dockerContainers = Rule(
+        id: "docker.containers",
+        title: "Stopped Docker containers",
+        symbol: "stop.circle",
+        sideEffect: "Removes every stopped container and anything written inside it.",
+        paths: [],
+        granularity: .path,
+        safety: .review,
+        suggestedCommand: "docker container prune",
+        sources: [dockerSource("container prune"), dockerSource("system df")],
+        checkedOn: "2026-12-16"
+    )
+
+    public static let dockerVolumes = Rule(
+        id: "docker.volumes",
+        title: "Unused Docker volumes",
+        symbol: "cylinder",
+        sideEffect: "Volumes no container references. They often hold database data that cannot be recovered.",
+        paths: [],
+        granularity: .path,
+        safety: .caution,
+        suggestedCommand: "docker volume prune --all",
+        sources: [dockerSource("volume prune"), dockerSource("system df")],
+        checkedOn: "2026-12-16"
+    )
+
+    public static let dockerBuildCache = Rule(
+        id: "docker.build-cache",
+        title: "Docker build cache",
+        symbol: "hammer.circle",
+        sideEffect: "Docker rebuilds layers as needed; the next builds are slower.",
+        paths: [],
+        granularity: .path,
+        safety: .safe,
+        suggestedCommand: "docker builder prune -a",
+        sources: [dockerSource("builder prune"), dockerSource("system df")],
+        checkedOn: "2026-12-16"
+    )
+
     public static let trash = Rule(
         id: "user.trash",
         title: "Trash",
@@ -117,6 +183,8 @@ public enum RuleCatalog {
         granularity: .children,
         minAge: 90 * day,
         safety: .caution,
+        // Downloads is privacy-protected; reading it without Full Disk Access would prompt at launch.
+        requiresFullDiskAccess: true,
         sources: [freeUpStorage],
         checkedOn: "2026-12-16"
     )

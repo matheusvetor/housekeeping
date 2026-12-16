@@ -40,14 +40,14 @@ Onde mexer (HousekeepingCore × HousekeepingMac), fontes, decisões.
 | 009 | [Arquivos grandes e antigos](009-arquivos-grandes-e-antigos.md) | planejada |
 | 010 | [Restos de apps desinstalados](010-restos-de-apps.md) | planejada |
 | 011 | [Snapshots locais e espaço purgeable](011-snapshots-e-purgeable.md) | planejada |
-| 012 | [Permissões e privacidade](012-permissoes-e-privacidade.md) | planejada |
+| 012 | [Permissões e privacidade](012-permissoes-e-privacidade.md) | em andamento |
 | 013 | [Ações seguras e lista de exclusões](013-acoes-seguras-e-exclusoes.md) | planejada |
 | 014 | [Histórico e tendência](014-historico-e-tendencia.md) | planejada |
 | 015 | [Notificações](015-notificacoes.md) | planejada |
 | 016 | [Distribuição](016-distribuicao.md) | rascunho |
 | 017 | [Internacionalização](017-i18n.md) | rascunho |
 | 018 | [Design premium e identidade visual](018-design-premium.md) | em andamento |
-| 019 | [Docker: imagens, contêineres e cache sem uso](019-docker.md) | planejada |
+| 019 | [Docker: imagens, contêineres e cache sem uso](019-docker.md) | em andamento |
 
 ## Backlog (sem número ainda)
 

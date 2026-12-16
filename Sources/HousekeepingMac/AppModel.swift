@@ -9,6 +9,8 @@ final class AppModel {
     private(set) var disk: DiskInfo?
     private(set) var lastScan: Date?
     private(set) var isScanning = false
+    /// Rules skipped because they need Full Disk Access, which is not granted.
+    private(set) var blockedRules: [Rule] = []
 
     let rules: [Rule]
     private let scanner = DiskScanner()
@@ -45,10 +47,13 @@ final class AppModel {
         scanTask?.cancel()
         isScanning = true
         disk = DiskInfo.current()
+        // Checked on every scan: the person may have granted access since the last one.
+        let hasAccess = FullDiskAccess.isGranted()
+        let allowed = rules.filter { !$0.requiresFullDiskAccess || hasAccess }
+        blockedRules = rules.filter { $0.requiresFullDiskAccess && !hasAccess }
         let scanner = scanner
-        let rules = rules
         let task = Task.detached(priority: .utility) {
-            await scanner.scan(rules: rules)
+            await scanner.scan(rules: allowed) + DockerProbe().findings()
         }
         scanTask = task
         let result = await task.value
