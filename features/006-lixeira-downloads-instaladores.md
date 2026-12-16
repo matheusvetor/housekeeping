@@ -1,6 +1,6 @@
 # 006 — Lixeira, Downloads antigos e instaladores
 
-**Status:** planejada
+**Status:** em andamento (Lixeira e Downloads antigos prontos; instaladores pendentes)
 
 ## Objetivo
 Achar o que a pessoa já esqueceu: Lixeira cheia, instaladores usados, Downloads antigos.
@@ -13,6 +13,10 @@ Achar o que a pessoa já esqueceu: Lixeira cheia, instaladores usados, Downloads
 ## Implementação
 - Downloads é protegido pelo TCC: o macOS pede permissão na primeira leitura. Ver feature 012.
 - Regra por extensão: novo tipo de filtro no `Rule` (padrões de nome).
+
+## Feito
+- `user.trash` (`~/.Trash`, safe, exige Full Disk Access) e `user.old-downloads` (filhos de `~/Downloads` sem uso há 90 dias, caution). Fonte: 102624, "Empty your Trash" e "Delete files in your Downloads folder".
+- Instaladores: a 102624 não fala de `.dmg`/`.pkg`. Falta fonte e o filtro por extensão.
 
 ## Critérios de aceite
 - [ ] Instalador de app já instalado aparece como `review` com essa explicação

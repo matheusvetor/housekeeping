@@ -18,4 +18,5 @@ Apontar caches e logs antigos, que o macOS também apagaria quando faltasse espa
 - [ ] Exceções documentadas aqui com fonte
 
 ## Notas / dúvidas em aberto
+- **Logs pendentes:** a página 102624 da Apple, relida em 16/12/2026, não fala de logs (só de caches do sistema no modo de segurança). Achar fonte oficial antes de criar a regra.
 - Fontes: [Free up storage space on Mac](https://support.apple.com/102624) ("o macOS limpa caches e logs seguros") e o [File System Programming Guide](https://developer.apple.com/library/archive/documentation/FileManagement/Conceptual/FileSystemProgrammingGuide/MacOSXDirectories/MacOSXDirectories.html).

@@ -15,7 +15,8 @@ Toda recomendação ser explicável e verificável.
 
 ## Critérios de aceite
 - [x] Teste: toda regra tem fonte, data e id único
-- [ ] Popover mostra a fonte da regra (link) ao expandir o cartão
+- [x] Popover mostra as fontes da regra (links) e o comando sugerido, com botão de copiar, ao expandir o cartão
+- [x] Item achado por duas regras conta uma vez só, na regra listada primeiro (a mais específica)
 
 ## Notas / dúvidas em aberto
 - Regras dependem de versão (ex.: caminhos do Xcode mudam); guardar `checkedOn` e revisar a cada versão grande do macOS.

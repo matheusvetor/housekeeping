@@ -192,7 +192,16 @@ private struct CategoryCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 6)
                         .padding(.bottom, 4)
+                    if let command = rule.suggestedCommand {
+                        CommandRow(command: command)
+                    }
                     ForEach(findings) { FindingRow(finding: $0) }
+                    ForEach(rule.sources, id: \.url) { source in
+                        Link(source.title, destination: source.url)
+                            .font(.caption2)
+                            .padding(.horizontal, 6)
+                            .padding(.top, 4)
+                    }
                 }
                 .padding([.horizontal, .bottom], 8)
             }
@@ -253,6 +262,32 @@ private struct FindingRow: View {
 
     private func reveal() {
         NSWorkspace.shared.activateFileViewerSelecting([finding.url])
+    }
+}
+
+/// The official cleanup command, to copy and run yourself. The app never runs it.
+private struct CommandRow: View {
+    let command: String
+
+    var body: some View {
+        HStack {
+            Text(command)
+                .font(.system(.caption, design: .monospaced))
+                .textSelection(.enabled)
+            Spacer()
+            Button {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(command, forType: .string)
+            } label: {
+                Image(systemName: "doc.on.doc")
+            }
+            .buttonStyle(.borderless)
+            .help("Copy command")
+            .accessibilityLabel("Copy command \(command)")
+        }
+        .padding(6)
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(0.06)))
+        .padding(.bottom, 4)
     }
 }
 

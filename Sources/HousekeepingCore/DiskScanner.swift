@@ -14,15 +14,23 @@ public struct DiskScanner: Sendable {
     }
 
     /// Scans every rule in parallel and returns findings sorted by size, largest first.
+    /// An item found by more than one rule is kept once, for the rule listed first,
+    /// so specific rules (e.g. Homebrew) go before broad ones (e.g. all caches).
     public func scan(rules: [Rule]) async -> [Finding] {
-        await withTaskGroup(of: [Finding].self) { group in
+        let all = await withTaskGroup(of: [Finding].self) { group in
             for rule in rules {
                 group.addTask(priority: .utility) { self.scan(rule: rule) }
             }
             var all: [Finding] = []
             for await findings in group { all += findings }
-            return all.sorted { $0.bytes > $1.bytes }
+            return all
         }
+        let order = Dictionary(uniqueKeysWithValues: rules.enumerated().map { ($1.id, $0) })
+        var seen = Set<String>()
+        return all
+            .sorted { order[$0.ruleID, default: 0] < order[$1.ruleID, default: 0] }
+            .filter { seen.insert($0.url.standardizedFileURL.path).inserted }
+            .sorted { $0.bytes > $1.bytes }
     }
 
     public func scan(rule: Rule) -> [Finding] {

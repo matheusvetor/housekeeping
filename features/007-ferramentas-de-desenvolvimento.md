@@ -1,6 +1,6 @@
 # 007 — Ferramentas de desenvolvimento
 
-**Status:** planejada
+**Status:** em andamento
 
 ## Objetivo
 Desenvolvedores acumulam dezenas de GB em caches de build. Mostrar onde está e qual o comando oficial para limpar.
@@ -16,14 +16,19 @@ Desenvolvedores acumulam dezenas de GB em caches de build. Mostrar onde está e 
 | Homebrew | safe | `brew cleanup` |
 | npm / pnpm / yarn / bun | safe | `npm cache clean --force`, `pnpm store prune`, `yarn cache clean` |
 | pip, uv, Cargo, Go, Gradle, CocoaPods | safe | comando oficial de cada um |
-| Docker (imagens e volumes) | review | `docker system df` / `docker system prune` |
 
 - A regra só aparece se a ferramenta estiver instalada.
 - O comando é só para copiar; o app nunca o executa.
 
+## Feito
+- DerivedData (safe), DeviceSupport sem uso há 90 dias (review), Archives com mais de 180 dias (caution), Homebrew (`brew cleanup`), pip (`pip cache purge`), Go (`go clean -cache`).
+- Fonte do DeviceSupport: [fórum da Apple, com resposta do DTS](https://developer.apple.com/forums/thread/812408).
+- **Simuladores:** o DTS recomenda não mexer em `CoreSimulator` por fora, e sim pela janela Devices & Simulators do Xcode. Fica como dica, não como regra.
+- **Pendentes por falta de fonte que confirme o caminho:** npm (a página da documentação veio vazia), Yarn e CocoaPods (a documentação não informa o caminho no macOS), Cargo e Gradle.
+
 ## Implementação
 - Raízes de projetos configuráveis (padrão `~/Code`, `~/Developer`, `~/Projects`) para a busca por `node_modules`/`target`.
-- Docker: o disco fica dentro da VM; ler o tamanho do arquivo da imagem de disco do Docker Desktop, sem chamar o daemon.
+- Docker tem feature própria: `019-docker.md`.
 
 ## Critérios de aceite
 - [ ] Cada regra com fonte oficial (documentação da ferramenta)

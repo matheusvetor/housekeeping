@@ -34,9 +34,9 @@ Onde mexer (HousekeepingCore × HousekeepingMac), fontes, decisões.
 | 003 | [Catálogo de regras e níveis de segurança](003-catalogo-de-regras.md) | em andamento |
 | 004 | [Varredura periódica](004-varredura-periodica.md) | planejada |
 | 005 | [Caches e logs do usuário](005-caches-e-logs.md) | planejada |
-| 006 | [Lixeira, Downloads antigos e instaladores](006-lixeira-downloads-instaladores.md) | planejada |
-| 007 | [Ferramentas de desenvolvimento](007-ferramentas-de-desenvolvimento.md) | planejada |
-| 008 | [Backups de iPhone e iPad](008-backups-de-iphone.md) | planejada |
+| 006 | [Lixeira, Downloads antigos e instaladores](006-lixeira-downloads-instaladores.md) | em andamento |
+| 007 | [Ferramentas de desenvolvimento](007-ferramentas-de-desenvolvimento.md) | em andamento |
+| 008 | [Backups de iPhone e iPad](008-backups-de-iphone.md) | em andamento |
 | 009 | [Arquivos grandes e antigos](009-arquivos-grandes-e-antigos.md) | planejada |
 | 010 | [Restos de apps desinstalados](010-restos-de-apps.md) | planejada |
 | 011 | [Snapshots locais e espaço purgeable](011-snapshots-e-purgeable.md) | planejada |
@@ -47,6 +47,7 @@ Onde mexer (HousekeepingCore × HousekeepingMac), fontes, decisões.
 | 016 | [Distribuição](016-distribuicao.md) | rascunho |
 | 017 | [Internacionalização](017-i18n.md) | rascunho |
 | 018 | [Design premium e identidade visual](018-design-premium.md) | em andamento |
+| 019 | [Docker: imagens, contêineres e cache sem uso](019-docker.md) | planejada |
 
 ## Backlog (sem número ainda)
 

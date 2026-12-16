@@ -1,6 +1,6 @@
 # 008 — Backups de iPhone e iPad
 
-**Status:** planejada
+**Status:** em andamento (regra pronta; falta o nome do aparelho)
 
 ## Objetivo
 Backups locais antigos ocupam muitos GB e a Apple recomenda revê-los.
@@ -11,6 +11,9 @@ Backups locais antigos ocupam muitos GB e a Apple recomenda revê-los.
 
 ## Implementação
 - A pasta exige Full Disk Access. Sem ele, mostrar só "não foi possível verificar" com o caminho para dar a permissão.
+
+## Feito
+- `user.ios-backups`: um item por backup com mais de 180 dias, caution, exige Full Disk Access. Fonte: 102624, "you can delete old backups".
 
 ## Critérios de aceite
 - [ ] Mostra o nome do aparelho, não o UUID

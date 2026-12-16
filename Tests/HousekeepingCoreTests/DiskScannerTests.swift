@@ -86,6 +86,21 @@ import Testing
         #expect(findings.map(\.url.lastPathComponent) == ["old"])
     }
 
+    @Test func itemClaimedByTwoRulesIsKeptOnceForTheFirstRule() async throws {
+        let home = try makeHome(["Cache/brew/x.bin": 1_000, "Cache/other/y.bin": 1_000])
+        defer { try? FileManager.default.removeItem(at: home) }
+        let specific = Rule(
+            id: "specific", title: "Specific", symbol: "folder", sideEffect: "None",
+            paths: ["~/Cache/brew"], granularity: .path, safety: .safe,
+            sources: rule().sources, checkedOn: "2026-12-16"
+        )
+
+        let findings = await DiskScanner(home: home).scan(rules: [specific, rule()])
+
+        #expect(findings.count == 2)
+        #expect(findings.first { $0.url.lastPathComponent == "brew" }?.ruleID == "specific")
+    }
+
     @Test func missingPathYieldsNothing() async throws {
         let home = try makeHome([:])
         let findings = await DiskScanner(home: home).scan(rules: [rule(granularity: .path)])
