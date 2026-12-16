@@ -52,7 +52,7 @@ final class AppModel {
         let allowed = rules.filter { !$0.requiresFullDiskAccess || hasAccess }
         blockedRules = rules.filter { $0.requiresFullDiskAccess && !hasAccess }
         let scanner = scanner
-        let task = Task.detached(priority: .utility) {
+        let task = Task.detached(priority: .background) {
             await scanner.scan(rules: allowed) + DockerProbe().findings()
         }
         scanTask = task

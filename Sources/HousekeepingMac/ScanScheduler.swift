@@ -13,7 +13,8 @@ final class ScanScheduler: @unchecked Sendable {
         activity.repeats = true
         activity.interval = interval
         activity.tolerance = interval / 10
-        activity.qualityOfService = .utility
+        // Background QoS: efficiency cores and throttled disk I/O on Apple Silicon.
+        activity.qualityOfService = .background
         self.work = work
     }
 

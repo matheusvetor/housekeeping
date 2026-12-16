@@ -14,7 +14,7 @@ App de macOS na barra de menus que, de tempos em tempos, varre o disco e **lista
 | `Sources/HousekeepingMac/` | App: `MenuBarExtra` (`HousekeepingApp`), `AppModel` (`@Observable @MainActor`), `ScanScheduler`, `MenuContentView` |
 | `Tests/HousekeepingCoreTests/` | Swift Testing, com árvores temporárias de arquivos |
 | `Resources/Info.plist` | `LSUIElement = true`, bundle id `com.vetor.housekeeping` |
-| `scripts/build-app.sh` | Monta `build/Housekeeping.app` (assinatura ad-hoc; `HOUSEKEEPING_SIGN_IDENTITY` para certificado fixo) |
+| `scripts/build-app.sh` | Monta `build/Housekeeping.app`. Assina com `HOUSEKEEPING_SIGN_IDENTITY`, senão com o primeiro certificado "Apple Development", senão ad-hoc. Certificado fixo = o macOS não esquece as permissões a cada build |
 | `features/` | Uma feature por arquivo (`NNN-slug.md`). Índice e template em `features/README.md` |
 | `docs/pesquisa-de-mercado.md` | Concorrentes e referências da Apple |
 | `docs/design.md` | Diretrizes de design (premium, nativo, HIG) |
@@ -35,6 +35,7 @@ make app       # monta build/Housekeeping.app
 make run       # monta e abre (fecha a instância anterior)
 make install   # copia para /Applications e abre
 make clean
+HOUSEKEEPING_BENCH=1 swift test -c release --filter ScanBenchmark   # tempo de cada regra neste Mac
 ```
 
 ## Regras
@@ -42,7 +43,7 @@ make clean
 1. **Nunca excluir, mover, esvaziar nem renomear arquivos do usuário.** Nenhum código de produção chama `removeItem`, `trashItem`, `moveItem` ou executa comandos de limpeza. Ações permitidas: mostrar no Finder, copiar o caminho, copiar o comando oficial sugerido (`suggestedCommand`, nunca executado) e ignorar o item.
    - **Única exceção a "não executar comandos":** comandos de **leitura** fixos no código. Hoje só `docker system df --format '{{json .}}'` (`DockerProbe.arguments`, com teste). Adicionar outro exige o mesmo: argumentos fixos, só leitura, timeout e teste.
 2. **Toda regra tem fonte.** Cada `Rule` do catálogo tem `safety`, `sideEffect` (o que acontece se remover), `sources` (página oficial lida, de preferência da Apple ou do fabricante da ferramenta) e `checkedOn`. Nunca escrever regra de memória. Na dúvida, o nível é `review` ou `caution`.
-3. **Varredura só leitura e barata.** Não seguir links simbólicos, não atravessar volumes, usar o tamanho alocado (`totalFileAllocatedSize`), prioridade `.utility`, respeitar cancelamento e o `shouldDefer` do agendador. Sem varrer na bateria por padrão.
+3. **Varredura só leitura e leve: lenta é melhor que pesada.** O app não é essencial para ninguém, então não pode disputar recursos. Uma regra por vez (nunca em paralelo), QoS `.background` (núcleos de eficiência e disco limitado), parar de medir um item assim que algo recente aparece, `autoreleasepool` por arquivo. Não seguir links simbólicos, não atravessar volumes, usar o tamanho alocado (`totalFileAllocatedSize`), respeitar cancelamento. Medir com o `ScanBenchmark` antes e depois de mudar o scanner.
 4. **Privacidade.** Nada sai do Mac. Sem telemetria e sem rede. O conteúdo dos arquivos nunca é lido, só metadados. Full Disk Access é opcional, e a regra declara se precisa dele (`requiresFullDiskAccess`).
 5. **Design premium e nativo.** Seguir `docs/design.md` e a HIG. Segurança nunca é indicada só por cor. Claro, escuro, Reduzir Movimento/Transparência, Aumentar Contraste e VoiceOver funcionando.
 6. **Idioma:** commits (título e corpo), branches, PRs e comentários no código em inglês. Português só nas traduções `pt-BR` e nos documentos de leitura: `CLAUDE.md`/`AGENTS.md`, `README.md`, `features/*` e `docs/*`.

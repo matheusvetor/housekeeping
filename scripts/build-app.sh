@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Builds the HousekeepingMac executable and assembles build/Housekeeping.app.
 # Usage: ./scripts/build-app.sh [release|debug]
-# Signing: ad-hoc by default; set HOUSEKEEPING_SIGN_IDENTITY to use a stable certificate.
+# Signing: HOUSEKEEPING_SIGN_IDENTITY, else the first "Apple Development" certificate, else ad-hoc.
+# A real certificate keeps the same designated requirement across builds, so macOS
+# remembers privacy permissions (Full Disk Access); ad-hoc changes it on every build.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
 CONFIG="${1:-release}"
-SIGN_IDENTITY="${HOUSEKEEPING_SIGN_IDENTITY:--}"
+SIGN_IDENTITY="${HOUSEKEEPING_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/ { print $2; exit }')}"
+SIGN_IDENTITY="${SIGN_IDENTITY:--}"
 APP="build/Housekeeping.app"
 
 swift build -c "$CONFIG" --product HousekeepingMac
@@ -27,4 +30,4 @@ fi
 
 codesign --force --sign "$SIGN_IDENTITY" "$APP"
 
-echo "Done: $APP"
+echo "Done: $APP (signed: $SIGN_IDENTITY)"

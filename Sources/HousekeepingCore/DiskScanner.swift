@@ -16,19 +16,11 @@ public struct DiskScanner: Sendable {
     /// Scans every rule in parallel and returns findings sorted by size, largest first.
     /// An item found by more than one rule is kept once, for the rule listed first,
     /// so specific rules (e.g. Homebrew) go before broad ones (e.g. all caches).
+    /// Rules run one after another, never in parallel: a slow scan is fine, a busy Mac is not.
     public func scan(rules: [Rule]) async -> [Finding] {
-        let all = await withTaskGroup(of: [Finding].self) { group in
-            for rule in rules {
-                group.addTask(priority: .utility) { self.scan(rule: rule) }
-            }
-            var all: [Finding] = []
-            for await findings in group { all += findings }
-            return all
-        }
-        let order = Dictionary(uniqueKeysWithValues: rules.enumerated().map { ($1.id, $0) })
         var seen = Set<String>()
-        return all
-            .sorted { order[$0.ruleID, default: 0] < order[$1.ruleID, default: 0] }
+        return rules
+            .flatMap { scan(rule: $0) }
             .filter { seen.insert($0.url.standardizedFileURL.path).inserted }
             .sorted { $0.bytes > $1.bytes }
     }
@@ -56,9 +48,9 @@ public struct DiskScanner: Sendable {
             for target in targets {
                 if Task.isCancelled { return findings }
                 guard isRealDirectoryOrFile(target) else { continue }
-                let measure = Self.measure(target)
-                guard measure.bytes > 0 else { continue }
-                if rule.minAge > 0, let modified = measure.lastModified, modified > cutoff { continue }
+                guard let measure = Self.measure(target, stopIfNewerThan: rule.minAge > 0 ? cutoff : nil),
+                      measure.bytes > 0
+                else { continue }
                 findings.append(Finding(
                     ruleID: rule.id,
                     url: target,
@@ -71,8 +63,9 @@ public struct DiskScanner: Sendable {
     }
 
     /// Allocated size and newest modification date. Does not follow symbolic links
-    /// nor descend into other volumes.
-    static func measure(_ url: URL) -> (bytes: Int64, lastModified: Date?) {
+    /// nor descend into other volumes. Returns nil as soon as something newer than
+    /// `cutoff` shows up: the item is in use, so the rest of its tree is not read.
+    static func measure(_ url: URL, stopIfNewerThan cutoff: Date? = nil) -> (bytes: Int64, lastModified: Date?)? {
         let keys: [URLResourceKey] = [
             .isSymbolicLinkKey, .isDirectoryKey, .isVolumeKey,
             .totalFileAllocatedSizeKey, .fileAllocatedSizeKey, .contentModificationDateKey,
@@ -90,8 +83,11 @@ public struct DiskScanner: Sendable {
             }
         }
 
-        guard let rootValues = try? url.resourceValues(forKeys: keySet) else { return (0, nil) }
+        func isRecent() -> Bool { cutoff.map { (newest ?? .distantPast) > $0 } ?? false }
+
+        guard let rootValues = try? url.resourceValues(forKeys: keySet) else { return nil }
         add(rootValues)
+        if isRecent() { return nil }
         guard rootValues.isDirectory == true else { return (total, newest) }
 
         guard let enumerator = FileManager.default.enumerator(
@@ -101,15 +97,22 @@ public struct DiskScanner: Sendable {
             errorHandler: { _, _ in true }
         ) else { return (total, newest) }
 
-        for case let child as URL in enumerator {
-            if Task.isCancelled { break }
-            guard let values = try? child.resourceValues(forKeys: keySet) else { continue }
-            if values.isSymbolicLink == true { continue }
-            if values.isVolume == true {
-                enumerator.skipDescendants()
-                continue
+        while !Task.isCancelled {
+            // Drains the URLs each step creates, so memory stays flat on huge trees.
+            let more: Bool = autoreleasepool {
+                guard let child = enumerator.nextObject() as? URL else { return false }
+                guard let values = try? child.resourceValues(forKeys: keySet),
+                      values.isSymbolicLink != true
+                else { return true }
+                if values.isVolume == true {
+                    enumerator.skipDescendants()
+                    return true
+                }
+                add(values)
+                return true
             }
-            add(values)
+            if !more { break }
+            if isRecent() { return nil }
         }
         return (total, newest)
     }

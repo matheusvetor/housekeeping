@@ -24,5 +24,5 @@ Funcionar bem sem Full Disk Access e explicar claramente o que ganha com ele.
 - [ ] Nenhum pedido de permissão aparece sem ação da pessoa
 
 ## Notas / dúvidas em aberto
-- Com assinatura ad-hoc, cada build muda a assinatura e o macOS pode "esquecer" a permissão. Assinar com certificado fixo (`HOUSEKEEPING_SIGN_IDENTITY`, feature 016) resolve.
+- Com assinatura ad-hoc, cada build muda a assinatura e o macOS "esquece" a permissão. Resolvido: o build assina com o certificado Apple Development (feature 016).
 - Fonte: [Apple Platform Security](https://support.apple.com/guide/security/secddd1d86a6/web).
