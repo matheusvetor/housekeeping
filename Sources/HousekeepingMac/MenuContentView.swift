@@ -38,17 +38,22 @@ struct MenuContentView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 32)
         } else {
-            ScrollView {
-                VStack(spacing: 8) {
-                    ForEach(model.groups, id: \.rule.id) { group in
-                        CategoryCard(rule: group.rule, findings: group.findings, bytes: group.bytes)
-                    }
-                }
-                .padding(12)
+            // A ScrollView's ideal height is near zero, so it only takes over when the list overflows.
+            ViewThatFits(in: .vertical) {
+                categories
+                ScrollView { categories }
             }
             .frame(maxHeight: 440)
-            .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var categories: some View {
+        VStack(spacing: 8) {
+            ForEach(model.groups, id: \.rule.id) { group in
+                CategoryCard(rule: group.rule, findings: group.findings, bytes: group.bytes)
+            }
+        }
+        .padding(12)
     }
 
     private var footer: some View {
