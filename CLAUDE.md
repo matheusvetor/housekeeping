@@ -1,0 +1,64 @@
+# Housekeeping
+
+App de macOS na barra de menus que, de tempos em tempos, varre o disco e **lista** o que pode ser removido sem efeitos colaterais: caches, logs, restos de build, instaladores, backups antigos. Cada item vem com o tamanho, o efeito de removê-lo e a fonte oficial que sustenta a recomendação.
+
+**O app nunca exclui nada.** Ele mostra; a pessoa decide e remove.
+
+`AGENTS.md` é um link para este arquivo (para o Codex e outros agentes lerem o mesmo conteúdo).
+
+## Estrutura
+
+| Caminho | O que é |
+|---|---|
+| `Sources/HousekeepingCore/` | Regras, varredura e disco. **Sem SwiftUI/AppKit.** `Rule`, `Finding`, `SafetyLevel`, `RuleCatalog`, `DiskScanner`, `DiskInfo` |
+| `Sources/HousekeepingMac/` | App: `MenuBarExtra` (`HousekeepingApp`), `AppModel` (`@Observable @MainActor`), `ScanScheduler`, `MenuContentView` |
+| `Tests/HousekeepingCoreTests/` | Swift Testing, com árvores temporárias de arquivos |
+| `Resources/Info.plist` | `LSUIElement = true`, bundle id `com.vetor.housekeeping` |
+| `scripts/build-app.sh` | Monta `build/Housekeeping.app` (assinatura ad-hoc; `HOUSEKEEPING_SIGN_IDENTITY` para certificado fixo) |
+| `features/` | Uma feature por arquivo (`NNN-slug.md`). Índice e template em `features/README.md` |
+| `docs/pesquisa-de-mercado.md` | Concorrentes e referências da Apple |
+| `docs/design.md` | Diretrizes de design (premium, nativo, HIG) |
+
+Arquitetura: `View (SwiftUI)` → `AppModel` → `DiskScanner` (struct `Sendable`) → `FileManager`.
+
+## Stack
+
+- **Swift 6** com strict concurrency, **SwiftUI**, **macOS 14+**
+- **Swift Package Manager**, sem projeto Xcode e sem dependências externas
+- **Swift Testing**
+
+## Comandos
+
+```sh
+make test      # testes
+make app       # monta build/Housekeeping.app
+make run       # monta e abre (fecha a instância anterior)
+make install   # copia para /Applications e abre
+make clean
+```
+
+## Regras
+
+1. **Nunca excluir, mover, esvaziar nem renomear arquivos do usuário.** Nenhum código de produção chama `removeItem`, `trashItem`, `moveItem` ou executa comandos de limpeza. Ações permitidas: mostrar no Finder, copiar o caminho, copiar o comando oficial sugerido (`suggestedCommand`, nunca executado) e ignorar o item.
+2. **Toda regra tem fonte.** Cada `Rule` do catálogo tem `safety`, `sideEffect` (o que acontece se remover), `sources` (página oficial lida, de preferência da Apple ou do fabricante da ferramenta) e `checkedOn`. Nunca escrever regra de memória. Na dúvida, o nível é `review` ou `caution`.
+3. **Varredura só leitura e barata.** Não seguir links simbólicos, não atravessar volumes, usar o tamanho alocado (`totalFileAllocatedSize`), prioridade `.utility`, respeitar cancelamento e o `shouldDefer` do agendador. Sem varrer na bateria por padrão.
+4. **Privacidade.** Nada sai do Mac. Sem telemetria e sem rede. O conteúdo dos arquivos nunca é lido, só metadados. Full Disk Access é opcional, e a regra declara se precisa dele (`requiresFullDiskAccess`).
+5. **Design premium e nativo.** Seguir `docs/design.md` e a HIG. Segurança nunca é indicada só por cor. Claro, escuro, Reduzir Movimento/Transparência, Aumentar Contraste e VoiceOver funcionando.
+6. **Idioma:** commits (título e corpo), branches, PRs e comentários no código em inglês. Português só nas traduções `pt-BR` e nos documentos de leitura: `CLAUDE.md`/`AGENTS.md`, `README.md`, `features/*` e `docs/*`.
+7. Todo comportamento novo do núcleo vem com teste em `Tests/`.
+
+## Ferramentas do agente
+
+Skills instaladas no escopo do usuário (`~/.claude`):
+- **macos-design-guidelines** (`ehmo/platform-design-skills`): carregar antes de criar ou mudar qualquer tela, e usar o checklist dela para revisar.
+- **ponytail** (`DietrichGebert/ponytail`): a menor mudança que resolve. `/ponytail-review` antes de commit.
+- **graphify**: `/graphify .` para gerar o grafo do projeto quando ele crescer; consultar o grafo antes de buscas amplas.
+
+## Planejamento de features
+
+- Cada funcionalidade é um arquivo `features/NNN-slug.md` com status no topo.
+- Template, índice e backlog em `features/README.md`. Ao concluir ou mudar o escopo de uma feature, atualizar o arquivo e o índice.
+
+## Git
+
+- Repositório `matheusvetor/housekeeping`, remote `git@github.com-matheusvetor:matheusvetor/housekeeping.git` (alias SSH com a chave do matheusvetor). E-mail local `matheus.vetor@gmail.com`.

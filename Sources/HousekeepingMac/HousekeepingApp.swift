@@ -1,0 +1,19 @@
+import HousekeepingCore
+import SwiftUI
+
+@main
+struct HousekeepingApp: App {
+    @State private var model = AppModel()
+
+    var body: some Scene {
+        MenuBarExtra {
+            MenuContentView(model: model)
+        } label: {
+            // Template symbol: follows light, dark and the menu bar tint.
+            Image(systemName: "internaldrive")
+                .symbolEffect(.pulse, isActive: model.isScanning)
+                .accessibilityLabel("Housekeeping")
+        }
+        .menuBarExtraStyle(.window)
+    }
+}

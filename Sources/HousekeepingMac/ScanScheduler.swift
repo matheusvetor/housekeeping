@@ -1,0 +1,33 @@
+import Foundation
+
+/// Periodic scan through the system scheduler, which picks a good moment
+/// (idle, on power) and may postpone the work.
+final class ScanScheduler: @unchecked Sendable {
+    static let defaultInterval: TimeInterval = 24 * 60 * 60
+
+    private let activity: NSBackgroundActivityScheduler
+    private let work: @Sendable () async -> Void
+
+    init(interval: TimeInterval = defaultInterval, work: @escaping @Sendable () async -> Void) {
+        activity = NSBackgroundActivityScheduler(identifier: "com.vetor.housekeeping.scan")
+        activity.repeats = true
+        activity.interval = interval
+        activity.tolerance = interval / 10
+        activity.qualityOfService = .utility
+        self.work = work
+    }
+
+    func start() {
+        let work = work
+        activity.schedule { completion in
+            Task {
+                await work()
+                completion(.finished)
+            }
+        }
+    }
+
+    func stop() {
+        activity.invalidate()
+    }
+}
