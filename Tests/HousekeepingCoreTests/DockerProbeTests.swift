@@ -17,8 +17,12 @@ import Testing
       {"Links":"0","Name":"orphan_data","Size":"273.9MB"}],
      "BuildCache":[
       {"CacheType":"frontend","Description":"pulled from docker.io/docker/dockerfile:1","ID":"c675dnts1h8y","InUse":"false","LastUsedAt":"2025-11-25 17:32:59.455949462 +0000 UTC","Size":"38.4MB"},
+      {"CacheType":"regular","Description":"pulled from docker.io/library/ruby:3.4.8","ID":"layer1","InUse":"false","Shared":"false","LastUsedAt":"2025-10-01 10:00:00 +0000 UTC","Size":"100MB"},
+      {"CacheType":"regular","Description":"pulled from docker.io/library/ruby:3.4.8","ID":"layer2","Parent":"layer1","InUse":"false","Shared":"false","LastUsedAt":"2025-10-02 10:00:00 +0000 UTC","Size":"50MB"},
+      {"CacheType":"regular","Description":"[2/3] RUN bundle install","ID":"step1","Parent":"layer2","InUse":"false","Shared":"false","LastUsedAt":"2025-10-03 10:00:00 +0000 UTC","Size":"25MB"},
+      {"CacheType":"regular","Description":"pulled from docker.io/library/alpine","ID":"base1","InUse":"false","Shared":"false","LastUsedAt":"2025-10-01 10:00:00 +0000 UTC","Size":"7MB"},
       {"CacheType":"regular","Description":"","ID":"shared1","InUse":"false","Shared":"true","LastUsedAt":"2025-11-25 17:32:59 +0000 UTC","Size":"500MB"},
-      {"CacheType":"regular","Description":"","ID":"inuse1","InUse":"true","LastUsedAt":"2026-12-16 10:00:00 +0000 UTC","Size":"1GB"}]}
+      {"CacheType":"regular","Description":"","ID":"inuse1","Parent":"base1","InUse":"true","LastUsedAt":"2026-12-16 10:00:00 +0000 UTC","Size":"1GB"}]}
     """
 
     @Test func listsEachItemPruneWouldRemove() {
@@ -30,10 +34,16 @@ import Testing
             "old-db (postgres), Exited (0) 3 weeks ago",
             "orphan_data",
             "pulled from docker.io/docker/dockerfile:1",
+            "pulled from docker.io/library/ruby:3.4.8 (3 entries)",
             "regular shared1 (shared)",
         ])
-        #expect(findings.map(\.ruleID) == ["docker.images", "docker.images", "docker.containers", "docker.volumes", "docker.build-cache", "docker.build-cache"])
-        #expect(findings[5].bytes == 500_000_000) // full size: Docker's "Reclaimable" skips shared entries
+        #expect(findings.map(\.ruleID) == ["docker.images", "docker.images", "docker.containers", "docker.volumes", "docker.build-cache", "docker.build-cache", "docker.build-cache"])
+        // A row is a whole chain, removed leaves first: Docker keeps an entry while another builds on it.
+        // base1 stays out: an entry on top of it is in use.
+        #expect(findings[5].bytes == 175_000_000)
+        #expect(findings[5].lastModified == DockerProbe.date("2025-10-03 10:00:00 +0000 UTC"))
+        #expect(DockerProbe.removeArguments(findings[5])?.map(\.last) == ["id=step1", "id=layer2", "id=layer1"])
+        #expect(findings[6].bytes == 500_000_000) // full size: Docker's "Reclaimable" skips shared entries
         #expect(findings[0].bytes == 1_217_000_000)
         #expect(Set(findings.map(\.id)).count == findings.count)
         #expect(findings[4].lastModified == DockerProbe.date("2025-11-25 17:32:59 +0000 UTC"))
@@ -58,14 +68,16 @@ import Testing
         func item(_ rule: String, _ id: String) -> Finding {
             Finding(ruleID: rule, url: folder.appending(path: id), bytes: 1, lastModified: nil)
         }
-        #expect(DockerProbe.removeArguments(item("docker.images", "7c733d948dc1")) == ["image", "rm", "7c733d948dc1"])
-        #expect(DockerProbe.removeArguments(item("docker.containers", "9a1b2c")) == ["container", "rm", "9a1b2c"])
-        #expect(DockerProbe.removeArguments(item("docker.build-cache", "c675dnts1h8y")) == ["builder", "prune", "--all", "--force", "--filter", "id=c675dnts1h8y"])
+        #expect(DockerProbe.removeArguments(item("docker.images", "7c733d948dc1")) == [["image", "rm", "7c733d948dc1"]])
+        #expect(DockerProbe.removeArguments(item("docker.containers", "9a1b2c")) == [["container", "rm", "9a1b2c"]])
+        #expect(DockerProbe.removeArguments(item("docker.build-cache", "c675dnts1h8y")) == [["builder", "prune", "--all", "--force", "--filter", "id=c675dnts1h8y"]])
         #expect(DockerProbe.removeArguments(item("docker.volumes", "orphan")) == nil)
         #expect(!DockerProbe.canRemove(RuleCatalog.dockerVolumes))
         // Ids that could be read as flags or filters are refused.
         #expect(DockerProbe.removeArguments(item("docker.images", "-f")) == nil)
         #expect(DockerProbe.removeArguments(item("docker.build-cache", "a,inuse=true")) == nil)
+        #expect(DockerProbe.removeArguments(item("docker.build-cache", "abc+")) == nil)
+        #expect(DockerProbe.removeArguments(item("docker.build-cache", "abc+-f")) == nil)
         for parsed in DockerProbe.parse(output, folder: folder) where parsed.ruleID != "docker.volumes" {
             #expect(DockerProbe.removeArguments(parsed) != nil, "\(parsed.label ?? "")")
         }

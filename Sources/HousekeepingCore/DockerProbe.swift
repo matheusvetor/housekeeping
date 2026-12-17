@@ -16,14 +16,15 @@ public struct DockerProbe: Sendable {
 
     public static func canRemove(_ rule: Rule) -> Bool { removeCommands[rule.id] != nil }
 
-    /// The arguments that remove exactly this item, or nil when it is not removable.
-    /// The id comes from Docker's own output; only plain ASCII letters and digits are accepted.
-    static func removeArguments(_ finding: Finding) -> [String]? {
-        let id = finding.url.lastPathComponent
-        guard let command = removeCommands[finding.ruleID], !id.isEmpty,
-              id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) })
+    /// One command per Docker id in the item (a build cache row can hold several, joined by "+"),
+    /// or nil when it is not removable. Ids come from Docker's own output; only plain ASCII letters
+    /// and digits are accepted.
+    static func removeArguments(_ finding: Finding) -> [[String]]? {
+        let ids = finding.url.lastPathComponent.split(separator: "+", omittingEmptySubsequences: false)
+        guard let command = removeCommands[finding.ruleID],
+              ids.allSatisfy({ !$0.isEmpty && $0.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) } })
         else { return nil }
-        return command(id)
+        return ids.map { command(String($0)) }
     }
 
     static let candidates = [
@@ -47,10 +48,11 @@ public struct DockerProbe: Sendable {
         return Self.parse(output, folder: home.appending(path: Self.dataFolder))
     }
 
-    /// Removes one selected item. False when not allowed, Docker is not installed, or Docker refused.
+    /// Removes one selected item. False when not allowed, Docker is not installed, or Docker refused
+    /// any of its ids (the next scan shows what is left).
     public func remove(_ finding: Finding) -> Bool {
-        guard let arguments = Self.removeArguments(finding), let binary else { return false }
-        return Self.run(binary, arguments, timeout: 120) != nil
+        guard let commands = Self.removeArguments(finding), let binary else { return false }
+        return commands.allSatisfy { Self.run(binary, $0, timeout: 120) != nil }
     }
 
     private var binary: String? {
@@ -85,14 +87,34 @@ public struct DockerProbe: Sendable {
         let volumes = rows("Volumes").filter { $0["Links"] as? String == "0" }.compactMap { row in
             item("docker.volumes", row["Name"] as? String, row["Name"] as? String ?? "?", row["Size"], nil)
         }
-        let cache = rows("BuildCache").filter { $0["InUse"] as? String == "false" }.compactMap { row in
-            let description = row["Description"] as? String ?? ""
-            // Sizes add up to the cache's real disk use. Docker's "Reclaimable" leaves shared entries out,
-            // so it grows as their partners go; the full size only ever goes down.
-            let shared = row["Shared"] as? String == "true"
-            let name = description.isEmpty ? "\(row["CacheType"] as? String ?? "cache") \(row["ID"] as? String ?? "")" : description
-            return item("docker.build-cache", row["ID"] as? String, shared ? name + " (shared)" : name,
-                        row["Size"], row["LastUsedAt"])
+        // Sizes are full sizes, which add up to the cache's real disk use; Docker's "Reclaimable"
+        // leaves shared entries out, so it grows as their partners go.
+        // Docker prunes a cache entry only once nothing builds on it, so a row is a whole chain
+        // (a root and every entry on top of it), removed leaves first.
+        // shortcut: follows the single "Parent" df reports; merge steps with several parents may keep a root, upgrade via `buildx du` if that shows up.
+        let entries = rows("BuildCache")
+        var byID: [String: [String: Any]] = [:]
+        for row in entries { if let id = row["ID"] as? String { byID[id] = row } }
+        var chains: [String: [(depth: Int, row: [String: Any])]] = [:], order: [String] = []
+        for row in entries {
+            var path = [row["ID"] as? String ?? ""]
+            while let parent = byID[path.last!]?["Parent"] as? String, byID[parent] != nil, !path.contains(parent) { path.append(parent) }
+            if chains[path.last!] == nil { order.append(path.last!) }
+            chains[path.last!, default: []].append((path.count, row))
+        }
+        let cache = order.compactMap { root -> Finding? in
+            let entries = chains[root]!.sorted { $0.depth > $1.depth }.map(\.row)
+            guard entries.allSatisfy({ $0["InUse"] as? String == "false" }) else { return nil }
+            let description = byID[root]?["Description"] as? String ?? ""
+            let name = description.isEmpty ? "\(byID[root]?["CacheType"] as? String ?? "cache") \(root)" : description
+            let ids = entries.compactMap { $0["ID"] as? String }
+            let total = entries.compactMap { ($0["Size"] as? String).flatMap(bytes) }.reduce(0, +)
+            let lastUsed = entries.compactMap { ($0["LastUsedAt"] as? String).flatMap(date) }.max()
+            guard ids.count == entries.count, total > 0 else { return nil }
+            let shared = entries.contains { $0["Shared"] as? String == "true" }
+            let label = name + (entries.count > 1 ? " (\(entries.count) entries)" : "") + (shared ? " (shared)" : "")
+            return Finding(ruleID: "docker.build-cache", url: folder.appending(path: ids.joined(separator: "+")),
+                           label: label, bytes: total, lastModified: lastUsed)
         }
         return images + containers + volumes + cache
     }
