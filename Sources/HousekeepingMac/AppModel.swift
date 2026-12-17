@@ -33,6 +33,25 @@ final class AppModel {
         }
     }
 
+    func rule(for finding: Finding) -> Rule? {
+        rules.first { $0.id == finding.ruleID }
+    }
+
+    /// Moves the findings to the Trash and drops them from the list.
+    /// Returns the ones that could not be moved.
+    @discardableResult
+    func moveToTrash(_ items: [Finding]) -> [Finding] {
+        var failed: [Finding] = []
+        for item in items {
+            guard let rule = rule(for: item), (try? TrashMover.move(item, rule: rule)) != nil else {
+                failed.append(item)
+                continue
+            }
+            findings.removeAll { $0.id == item.id }
+        }
+        return failed
+    }
+
     private func start() {
         let scheduler = ScanScheduler { [weak self] in
             await self?.scan()

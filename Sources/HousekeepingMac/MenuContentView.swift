@@ -5,6 +5,7 @@ import SwiftUI
 struct MenuContentView: View {
     let model: AppModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(spacing: 0) {
@@ -74,6 +75,11 @@ struct MenuContentView: View {
             .foregroundStyle(.secondary)
 
             Spacer()
+
+            Button("Open Housekeeping") {
+                openWindow(id: MainWindow.id)
+            }
+            .keyboardShortcut("o")
 
             Button {
                 Task { await model.scan() }
@@ -270,7 +276,7 @@ private struct FindingRow: View {
 }
 
 /// Explains which categories were skipped and how to unlock them.
-private struct AccessNotice: View {
+struct AccessNotice: View {
     let rules: [Rule]
 
     var body: some View {
@@ -299,7 +305,7 @@ private struct AccessNotice: View {
 }
 
 /// The official cleanup command, to copy and run yourself. The app never runs it.
-private struct CommandRow: View {
+struct CommandRow: View {
     let command: String
 
     var body: some View {
@@ -325,7 +331,7 @@ private struct CommandRow: View {
 }
 
 /// Safety is always spelled out, never shown by color alone.
-private struct SafetyTag: View {
+struct SafetyTag: View {
     let level: SafetyLevel
 
     var body: some View {

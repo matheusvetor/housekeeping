@@ -2,7 +2,7 @@
 
 Mostra, na barra de menus do Mac, o que pode ser removido do disco sem efeitos colaterais: caches, restos de build, instaladores, backups antigos. Cada item vem com o tamanho, o que acontece se você removê-lo e a fonte que sustenta a recomendação.
 
-**O Housekeeping nunca exclui nada.** Ele só lista; quem decide e remove é você.
+**O Housekeeping nunca apaga nada direto.** Ele lista e explica; se você quiser, move para a Lixeira os itens que o sistema recria, com confirmação. Tudo volta pela Lixeira.
 
 ## Rodar
 

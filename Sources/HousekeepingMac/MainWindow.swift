@@ -1,0 +1,207 @@
+import AppKit
+import HousekeepingCore
+import SwiftUI
+
+/// Full list: categories in the sidebar, items of the selected one in a table.
+struct MainWindow: View {
+    static let id = "main"
+
+    let model: AppModel
+    @State private var selectedRuleID: String?
+
+    var body: some View {
+        NavigationSplitView {
+            List(selection: $selectedRuleID) {
+                Section {
+                    ForEach(model.groups, id: \.rule.id) { group in
+                        SidebarRow(rule: group.rule, bytes: group.bytes)
+                            .tag(group.rule.id)
+                    }
+                } header: {
+                    Text("Can be removed: \(ByteFormat.string(model.recoverableBytes))")
+                }
+                if !model.blockedRules.isEmpty {
+                    Section("Needs Full Disk Access") {
+                        ForEach(model.blockedRules) { rule in
+                            Label(rule.title, systemImage: rule.symbol)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .listStyle(.sidebar)
+            .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 340)
+        } detail: {
+            if let group = model.groups.first(where: { $0.rule.id == selectedRuleID }) {
+                CategoryDetail(model: model, rule: group.rule, findings: group.findings)
+                    .id(group.rule.id)
+            } else if !model.blockedRules.isEmpty, model.groups.isEmpty {
+                AccessNotice(rules: model.blockedRules).padding().frame(maxWidth: 420)
+            } else {
+                ContentUnavailableView(
+                    model.isScanning ? "Scanning…" : "Select a category",
+                    systemImage: model.isScanning ? "magnifyingglass" : "sidebar.left"
+                )
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    Task { await model.scan() }
+                } label: {
+                    Label("Scan Now", systemImage: "arrow.clockwise")
+                }
+                .keyboardShortcut("r")
+                .disabled(model.isScanning)
+                .help("Scan now (⌘R)")
+            }
+        }
+        .navigationTitle("Housekeeping")
+        .onAppear { selectedRuleID = selectedRuleID ?? model.groups.first?.rule.id }
+        .onChange(of: model.groups.map(\.rule.id)) { _, ids in
+            if selectedRuleID.map(ids.contains) != true { selectedRuleID = ids.first }
+        }
+    }
+}
+
+private struct SidebarRow: View {
+    let rule: Rule
+    let bytes: Int64
+
+    var body: some View {
+        HStack {
+            Label(rule.title, systemImage: rule.symbol)
+            Spacer()
+            Text(ByteFormat.string(bytes))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct CategoryDetail: View {
+    let model: AppModel
+    let rule: Rule
+    let findings: [Finding]
+
+    @State private var selection = Set<Finding.ID>()
+    @State private var sortOrder = [KeyPathComparator(\Finding.bytes, order: .reverse)]
+    @State private var pendingTrash: [Finding] = []
+    @State private var failedCount = 0
+
+    private var sorted: [Finding] { findings.sorted(using: sortOrder) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header.padding(20)
+            Divider()
+            table
+        }
+        .toolbar {
+            ToolbarItem {
+                Button {
+                    pendingTrash = findings.filter { selection.contains($0.id) }
+                } label: {
+                    Label("Move to Trash", systemImage: "trash")
+                }
+                .keyboardShortcut(.delete, modifiers: .command)
+                .disabled(!rule.allowsMoveToTrash || selection.isEmpty)
+                .help(rule.allowsMoveToTrash ? "Move selected items to the Trash (⌘⌫)" : "Items in this category are not moved by Housekeeping")
+            }
+        }
+        .confirmationDialog(
+            trashTitle,
+            isPresented: Binding(get: { !pendingTrash.isEmpty }, set: { if !$0 { pendingTrash = [] } })
+        ) {
+            Button("Move to Trash", role: .destructive) {
+                failedCount = model.moveToTrash(pendingTrash).count
+                selection = []
+                pendingTrash = []
+            }
+        } message: {
+            Text("You can put them back from the Trash. The space is freed when you empty the Trash.")
+        }
+        .alert(
+            "\(failedCount) item(s) could not be moved to the Trash",
+            isPresented: Binding(get: { failedCount > 0 }, set: { if !$0 { failedCount = 0 } })
+        ) {} message: {
+            Text("They may be in use or protected. Use Show in Finder to check.")
+        }
+    }
+
+    private var trashTitle: String {
+        let bytes = pendingTrash.reduce(0) { $0 + $1.bytes }
+        return "Move \(pendingTrash.count) item(s), \(ByteFormat.string(bytes)), to the Trash?"
+    }
+
+    private var header: some View {
+        HStack(alignment: .top, spacing: 14) {
+            Image(systemName: rule.symbol)
+                .font(.title2)
+                .foregroundStyle(.tint)
+                .frame(width: 44, height: 44)
+                .background(.tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
+            VStack(alignment: .leading, spacing: 6) {
+                Text(rule.title).font(.title2.weight(.semibold))
+                SafetyTag(level: rule.safety)
+                Text(rule.sideEffect)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let command = rule.suggestedCommand {
+                    CommandRow(command: command).frame(maxWidth: 420)
+                }
+                HStack(spacing: 12) {
+                    ForEach(rule.sources, id: \.url) { Link($0.title, destination: $0.url) }
+                }
+                .font(.caption)
+            }
+        }
+    }
+
+    private var table: some View {
+        Table(sorted, selection: $selection, sortOrder: $sortOrder) {
+            TableColumn("Name", value: \.displayName) { finding in
+                Text(finding.displayName)
+                    .help(finding.url.path(percentEncoded: false))
+            }
+            TableColumn("Last Used", value: \.sortDate) { finding in
+                if let date = finding.lastModified {
+                    Text(date, format: .relative(presentation: .named))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .width(min: 100, ideal: 140)
+            TableColumn("Size", value: \.bytes) { finding in
+                Text(ByteFormat.string(finding.bytes))
+                    .monospacedDigit()
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .width(min: 70, ideal: 90)
+        }
+        .contextMenu(forSelectionType: Finding.ID.self) { ids in
+            let items = findings.filter { ids.contains($0.id) }
+            Button("Show in Finder") {
+                NSWorkspace.shared.activateFileViewerSelecting(items.map(\.url))
+            }
+            Button("Copy Path") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(
+                    items.map { $0.url.path(percentEncoded: false) }.joined(separator: "\n"),
+                    forType: .string
+                )
+            }
+            if rule.allowsMoveToTrash {
+                Divider()
+                Button("Move to Trash…") { pendingTrash = items }
+            }
+        } primaryAction: { ids in
+            NSWorkspace.shared.activateFileViewerSelecting(findings.filter { ids.contains($0.id) }.map(\.url))
+        }
+    }
+}
+
+private extension Finding {
+    var displayName: String { label ?? url.lastPathComponent }
+    var sortDate: Date { lastModified ?? .distantPast }
+}

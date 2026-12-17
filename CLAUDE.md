@@ -2,7 +2,7 @@
 
 App de macOS na barra de menus que, de tempos em tempos, varre o disco e **lista** o que pode ser removido sem efeitos colaterais: caches, logs, restos de build, instaladores, backups antigos. Cada item vem com o tamanho, o efeito de removê-lo e a fonte oficial que sustenta a recomendação.
 
-**O app nunca exclui nada.** Ele mostra; a pessoa decide e remove.
+**O app nunca apaga nada direto.** Ele mostra; a pessoa decide. O máximo que ele faz, com confirmação, é mover para a Lixeira, de onde tudo volta.
 
 `AGENTS.md` é um link para este arquivo (para o Codex e outros agentes lerem o mesmo conteúdo).
 
@@ -10,11 +10,12 @@ App de macOS na barra de menus que, de tempos em tempos, varre o disco e **lista
 
 | Caminho | O que é |
 |---|---|
-| `Sources/HousekeepingCore/` | Regras, varredura e disco. **Sem SwiftUI/AppKit.** `Rule`, `Finding`, `SafetyLevel`, `RuleCatalog`, `DiskScanner`, `DiskInfo`, `FullDiskAccess`, `DockerProbe` |
-| `Sources/HousekeepingMac/` | App: `MenuBarExtra` (`HousekeepingApp`), `AppModel` (`@Observable @MainActor`), `ScanScheduler`, `MenuContentView` |
+| `Sources/HousekeepingCore/` | Regras, varredura e disco. **Sem SwiftUI/AppKit.** `Rule`, `Finding`, `SafetyLevel`, `RuleCatalog`, `DiskScanner`, `DiskInfo`, `FullDiskAccess`, `DockerProbe`, `TrashMover` |
+| `Sources/HousekeepingMac/` | App: `MenuBarExtra` (`HousekeepingApp`), `MainWindow` (janela com barra lateral e tabela), `DockPresence` (ícone no Dock só com a janela aberta), `AppModel` (`@Observable @MainActor`), `ScanScheduler`, `MenuContentView` (popover) |
 | `Tests/HousekeepingCoreTests/` | Swift Testing, com árvores temporárias de arquivos |
 | `Resources/Info.plist` | `LSUIElement = true`, bundle id `com.vetor.housekeeping` |
 | `scripts/build-app.sh` | Monta `build/Housekeeping.app`. Assina com `HOUSEKEEPING_SIGN_IDENTITY`, senão com o primeiro certificado "Apple Development", senão ad-hoc. Certificado fixo = o macOS não esquece as permissões a cada build |
+| `scripts/make-icon.swift` | Desenha o ícone e gera `Resources/AppIcon.icns` (`swift scripts/make-icon.swift`; com um caminho `.png` como argumento, só gera a prévia 1024 px). Rodar de novo só quando o desenho mudar |
 | `features/` | Uma feature por arquivo (`NNN-slug.md`). Índice e template em `features/README.md` |
 | `docs/pesquisa-de-mercado.md` | Concorrentes e referências da Apple |
 | `docs/design.md` | Diretrizes de design (premium, nativo, HIG) |
@@ -40,7 +41,11 @@ HOUSEKEEPING_BENCH=1 swift test -c release --filter ScanBenchmark   # tempo de c
 
 ## Regras
 
-1. **Nunca excluir, mover, esvaziar nem renomear arquivos do usuário.** Nenhum código de produção chama `removeItem`, `trashItem`, `moveItem` ou executa comandos de limpeza. Ações permitidas: mostrar no Finder, copiar o caminho, copiar o comando oficial sugerido (`suggestedCommand`, nunca executado) e ignorar o item.
+1. **Nunca apagar direto.** A única mudança permitida no disco é **mover para a Lixeira**, e só por `TrashMover` (o único lugar que chama `trashItem`):
+   - sempre com confirmação na interface, mostrando quantidade e tamanho;
+   - só regras `safe`/`review` com pastas (`Rule.allowsMoveToTrash`): nunca `caution` (backups, volumes do Docker, Downloads), nunca o Docker, nunca a própria Lixeira;
+   - o `TrashMover` recusa qualquer caminho fora das pastas da regra.
+   Nada de `removeItem`, esvaziar a Lixeira ou rodar comandos de limpeza: esses comandos (`suggestedCommand`) são só para copiar. Ações livres: mostrar no Finder, copiar o caminho e o comando.
    - **Única exceção a "não executar comandos":** comandos de **leitura** fixos no código. Hoje só `docker system df --format '{{json .}}'` (`DockerProbe.arguments`, com teste). Adicionar outro exige o mesmo: argumentos fixos, só leitura, timeout e teste.
 2. **Toda regra tem fonte.** Cada `Rule` do catálogo tem `safety`, `sideEffect` (o que acontece se remover), `sources` (página oficial lida, de preferência da Apple ou do fabricante da ferramenta) e `checkedOn`. Nunca escrever regra de memória. Na dúvida, o nível é `review` ou `caution`.
 3. **Varredura só leitura e leve: lenta é melhor que pesada.** O app não é essencial para ninguém, então não pode disputar recursos. Uma regra por vez (nunca em paralelo), QoS `.background` (núcleos de eficiência e disco limitado), parar de medir um item assim que algo recente aparece, `autoreleasepool` por arquivo. Não seguir links simbólicos, não atravessar volumes, usar o tamanho alocado (`totalFileAllocatedSize`), respeitar cancelamento. Medir com o `ScanBenchmark` antes e depois de mudar o scanner.

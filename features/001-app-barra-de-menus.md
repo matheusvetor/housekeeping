@@ -11,6 +11,11 @@ Ver de relance quanto dá para liberar e o que é, sem abrir nada além do popov
 - Rodapé: última varredura, Varrer agora (⌘R), Sair (⌘Q).
 - Ajustes (a fazer): intervalo, só na tomada, total ao lado do ícone, abrir ao iniciar a sessão, regras ativas.
 
+## Janela principal (16/12/2026)
+- O popover ficou pequeno para a lista completa. "Open Housekeeping" (⌘O) no rodapé abre a janela, como no Tallo: categorias na barra lateral com tamanho; à direita, cabeçalho (ícone, segurança, efeito, comando, fontes) e tabela ordenável com seleção múltipla, "Show in Finder" (duplo clique), "Copy Path" e "Move to Trash".
+- `DockPresence`: ícone no Dock e no ⌘-Tab só enquanto a janela está aberta.
+- Cuidado: `.frame(minWidth:minHeight:)` no conteúdo do `NavigationSplitView` empurrava a barra lateral para baixo dos botões da janela (conteúdo mais alto que a janela, centralizado e cortado). Não pôr tamanho mínimo ali.
+
 ## Implementação
 - `HousekeepingApp.swift`: `MenuBarExtra` com estilo `.window`.
 - `AppModel.swift`: estado observável, agrupamento por regra, `scan()` que substitui uma varredura em andamento.
@@ -23,4 +28,4 @@ Ver de relance quanto dá para liberar e o que é, sem abrir nada além do popov
 - [ ] Cena `Settings` com as opções acima
 
 ## Notas / dúvidas em aberto
-- Janela principal (estilo Docker Desktop, como no Tallo) só se a lista crescer demais para o popover; reaproveitar o `DockPresence` do Tallo.
+- Feito: janela principal (ver acima).

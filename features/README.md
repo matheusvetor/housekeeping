@@ -41,7 +41,7 @@ Onde mexer (HousekeepingCore × HousekeepingMac), fontes, decisões.
 | 010 | [Restos de apps desinstalados](010-restos-de-apps.md) | planejada |
 | 011 | [Snapshots locais e espaço purgeable](011-snapshots-e-purgeable.md) | planejada |
 | 012 | [Permissões e privacidade](012-permissoes-e-privacidade.md) | em andamento |
-| 013 | [Ações seguras e lista de exclusões](013-acoes-seguras-e-exclusoes.md) | planejada |
+| 013 | [Ações seguras e lista de exclusões](013-acoes-seguras-e-exclusoes.md) | em andamento |
 | 014 | [Histórico e tendência](014-historico-e-tendencia.md) | planejada |
 | 015 | [Notificações](015-notificacoes.md) | planejada |
 | 016 | [Distribuição](016-distribuicao.md) | rascunho |
@@ -61,4 +61,4 @@ Onde mexer (HousekeepingCore × HousekeepingMac), fontes, decisões.
 
 ## Fora do escopo
 
-- Qualquer ação que remova, mova ou esvazie arquivos (ver decisão em `013-acoes-seguras-e-exclusoes.md`).
+- Apagar direto, esvaziar a Lixeira ou rodar comandos de limpeza (ver decisão em `013-acoes-seguras-e-exclusoes.md`). Mover para a Lixeira, com confirmação, é permitido.

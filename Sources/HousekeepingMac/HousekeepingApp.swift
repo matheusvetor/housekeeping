@@ -15,5 +15,11 @@ struct HousekeepingApp: App {
                 .accessibilityLabel("Housekeeping")
         }
         .menuBarExtraStyle(.window)
+
+        Window("Housekeeping", id: MainWindow.id) {
+            MainWindow(model: model)
+                .showsInDock()
+        }
+        .defaultSize(width: 960, height: 640)
     }
 }
