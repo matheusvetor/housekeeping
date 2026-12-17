@@ -165,7 +165,7 @@ public enum RuleCatalog {
         id: "user.trash",
         title: "Trash",
         symbol: "trash",
-        sideEffect: "Space only comes back when the Trash is emptied. Empty it from the Finder.",
+        sideEffect: "Space only comes back when the Trash is emptied. Emptying erases everything in it for good.",
         paths: ["~/.Trash"],
         granularity: .path,
         safety: .safe,

@@ -58,7 +58,20 @@ final class AppModel {
             }
             findings.removeAll { $0.id == item.id }
         }
+        refreshDisk()
         return failed
+    }
+
+    private(set) var isEmptyingTrash = false
+
+    /// Asks the Finder to empty the Trash, off the main thread. False when it did not.
+    func emptyTrash() async -> Bool {
+        isEmptyingTrash = true
+        defer { isEmptyingTrash = false }
+        let ok = await Task.detached(priority: .utility) { TrashMover.emptyTrash() }.value
+        if ok { findings.removeAll { $0.ruleID == RuleCatalog.trash.id } }
+        refreshDisk()
+        return ok
     }
 
     /// Items removed so far / total, while a Docker removal runs.
@@ -78,7 +91,12 @@ final class AppModel {
             dockerProgress = (index + 1, items.count)
         }
         dockerProgress = nil
+        refreshDisk()
         return failed
+    }
+
+    func refreshDisk() {
+        disk = DiskInfo.current()
     }
 
     func ignore(_ items: [Finding]) {
@@ -122,7 +140,7 @@ final class AppModel {
     func scan() async {
         scanTask?.cancel()
         isScanning = true
-        disk = DiskInfo.current()
+        refreshDisk()
         // Checked on every scan: the person may have granted access since the last one.
         let hasAccess = FullDiskAccess.isGranted()
         let active = rules.filter(ignore.allows)
@@ -139,7 +157,7 @@ final class AppModel {
         guard scanTask == task, !task.isCancelled else { return }
         findings = result
         lastScan = Date()
-        disk = DiskInfo.current()
+        refreshDisk()
         isScanning = false
         scanTask = nil
     }

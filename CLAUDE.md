@@ -41,11 +41,12 @@ HOUSEKEEPING_BENCH=1 swift test -c release --filter ScanBenchmark   # tempo de c
 
 ## Regras
 
-1. **Nunca apagar direto.** A mudança permitida no disco é **mover para a Lixeira**, e só por `TrashMover` (o único lugar que chama `trashItem`). A outra exceção é o Docker (abaixo):
+1. **Nunca apagar direto.** A mudança permitida no disco é **mover para a Lixeira**, e só por `TrashMover` (o único lugar que chama `trashItem`). As outras exceções são o Docker (abaixo) e esvaziar a Lixeira:
    - sempre com confirmação na interface, mostrando quantidade e tamanho;
    - só regras `safe`/`review` com pastas (`Rule.allowsMoveToTrash`), mais Downloads antigos (`caution`, com aviso extra na confirmação). Nunca backups do iOS, nunca a própria Lixeira;
+   - **Esvaziar a Lixeira** (a única exclusão permanente de arquivos do Mac): pedido explícito do usuário em 17/12/2026. Só pelo `TrashMover.emptyTrash()`, que pede ao Finder o próprio "Empty Trash" (`osascript`, script fixo e testado), depois de uma confirmação com quantidade, tamanho e o aviso de que não tem volta;
    - o `TrashMover` recusa qualquer caminho fora das pastas da regra.
-   Nada de `removeItem`, esvaziar a Lixeira ou rodar outros comandos de limpeza: fora o Docker, os comandos (`suggestedCommand`) são só para copiar. Ações livres: mostrar no Finder, copiar o caminho e o comando.
+   Nada de `removeItem` ou outros comandos de limpeza: fora o Docker, os comandos (`suggestedCommand`) são só para copiar. Ações livres: mostrar no Finder, copiar o caminho e o comando.
    - **Exceções a "não executar comandos":** argumentos fixos no código, com timeout e teste.
      - Leitura: `docker system df --verbose --format '{{json .}}'` (`DockerProbe.arguments`), que dá um item por imagem, contêiner, volume e entrada de cache.
      - Remoção no Docker **só dos itens selecionados**, depois de uma confirmação que diz que não tem volta (`DockerProbe.removeCommands`): `image rm <id>` e `container rm <id>`, sem `--force`, para o Docker recusar o que estiver em uso; e `builder prune --all --force --filter id=<id>`, uma chamada por id. O id vem da saída do Docker e só passa se for ASCII alfanumérico. **Nunca volumes** (guardam dados).

@@ -36,4 +36,17 @@ public enum TrashMover {
         try FileManager.default.trashItem(at: finding.url, resultingItemURL: &result)
         return result as URL?
     }
+
+    /// Fixed script: the Finder's own Empty Trash. The timeout covers a large Trash.
+    static let emptyTrashArguments = [
+        "-e", "with timeout of 3600 seconds",
+        "-e", "tell application \"Finder\" to empty trash",
+        "-e", "end timeout",
+    ]
+
+    /// The one permanent deletion, chosen by the person after a confirmation: the Finder empties
+    /// the whole Trash, as its own command does. False when the Finder refused or Automation was denied.
+    public static func emptyTrash() -> Bool {
+        DockerProbe.run("/usr/bin/osascript", emptyTrashArguments, timeout: 3600) != nil
+    }
 }

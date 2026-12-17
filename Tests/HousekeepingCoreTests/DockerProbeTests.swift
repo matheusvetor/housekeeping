@@ -33,7 +33,7 @@ import Testing
             "regular shared1 (shared)",
         ])
         #expect(findings.map(\.ruleID) == ["docker.images", "docker.images", "docker.containers", "docker.volumes", "docker.build-cache", "docker.build-cache"])
-        #expect(findings[5].bytes == 0) // shared data is counted once, like `docker system df`
+        #expect(findings[5].bytes == 500_000_000) // full size: Docker's "Reclaimable" skips shared entries
         #expect(findings[0].bytes == 1_217_000_000)
         #expect(Set(findings.map(\.id)).count == findings.count)
         #expect(findings[4].lastModified == DockerProbe.date("2025-11-25 17:32:59 +0000 UTC"))

@@ -23,6 +23,8 @@ struct MenuContentView: View {
                 .padding(.vertical, 10)
         }
         .frame(width: 400)
+        // Free space changes without a scan (Trash emptied, Docker's disk shrinking later).
+        .onAppear { model.refreshDisk() }
         .animation(reduceMotion ? nil : .snappy, value: model.findings)
     }
 
@@ -213,8 +215,8 @@ private struct CategoryCard: View {
                     if let command = rule.suggestedCommand {
                         CommandRow(command: command)
                     }
-                    if DockerProbe.canRemove(rule) {
-                        Button("Choose Items to Remove…", action: openInWindow)
+                    if DockerProbe.canRemove(rule) || rule.id == RuleCatalog.trash.id {
+                        Button(rule.id == RuleCatalog.trash.id ? "Empty Trash…" : "Choose Items to Remove…", action: openInWindow)
                             .controlSize(.small)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 4)

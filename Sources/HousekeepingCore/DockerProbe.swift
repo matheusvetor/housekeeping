@@ -64,9 +64,8 @@ public struct DockerProbe: Sendable {
     static func parse(_ output: String, folder: URL) -> [Finding] {
         guard let json = try? JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any] else { return [] }
         func rows(_ key: String) -> [[String: Any]] { json[key] as? [[String: Any]] ?? [] }
-        func item(_ ruleID: String, _ id: String?, _ label: String, _ size: Any?, _ date: Any?, shared: Bool = false) -> Finding? {
-            guard let id, !id.isEmpty, var bytes = (size as? String).flatMap(bytes), bytes > 0 || shared else { return nil }
-            if shared { bytes = 0 } // its data is counted in another entry, as `docker system df` does
+        func item(_ ruleID: String, _ id: String?, _ label: String, _ size: Any?, _ date: Any?) -> Finding? {
+            guard let id, !id.isEmpty, let bytes = (size as? String).flatMap(bytes), bytes > 0 else { return nil }
             return Finding(ruleID: ruleID, url: folder.appending(path: id), label: label, bytes: bytes, lastModified: (date as? String).flatMap(self.date))
         }
 
@@ -88,10 +87,12 @@ public struct DockerProbe: Sendable {
         }
         let cache = rows("BuildCache").filter { $0["InUse"] as? String == "false" }.compactMap { row in
             let description = row["Description"] as? String ?? ""
+            // Sizes add up to the cache's real disk use. Docker's "Reclaimable" leaves shared entries out,
+            // so it grows as their partners go; the full size only ever goes down.
             let shared = row["Shared"] as? String == "true"
             let name = description.isEmpty ? "\(row["CacheType"] as? String ?? "cache") \(row["ID"] as? String ?? "")" : description
             return item("docker.build-cache", row["ID"] as? String, shared ? name + " (shared)" : name,
-                        row["Size"], row["LastUsedAt"], shared: shared)
+                        row["Size"], row["LastUsedAt"])
         }
         return images + containers + volumes + cache
     }

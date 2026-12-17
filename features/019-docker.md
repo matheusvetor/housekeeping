@@ -25,8 +25,8 @@ O Docker costuma ser o maior consumidor escondido de disco de quem desenvolve: i
   - imagens sem contêiner, com o `UniqueSize`;
   - contêineres parados (`exited`, `created`, `dead`);
   - volumes sem uso;
-  - entradas de cache fora de uso. As compartilhadas aparecem com 0 B, como no `docker system df`.
-- Os totais batem com o `Reclaimable` do Docker (conferido em 17/12/2026: 8,86 GB, 305 MB e 21,24 GB).
+  - entradas de cache fora de uso, com o tamanho real. As compartilhadas levam a marca "(shared)".
+- Imagens e contêineres batem com o `Reclaimable` do Docker. O cache soma o tamanho real: o `Reclaimable` do Docker deixa de fora as entradas compartilhadas e **cresce** quando os parceiros delas são apagados (21 → 35 GB depois de apagar 76 entradas), o que parecia criar itens novos. O tamanho real só diminui (41,1 → 35,6 GB). Conferido em 17/12/2026.
 - "Remove" (⌘⌫ ou menu de contexto) apaga só os itens selecionados, um por vez, com barra de progresso. Cada item some da lista quando o Docker confirma; os recusados (em uso, Docker parado) ficam na lista e geram um alerta. "Ignore" vale para itens do Docker.
 - Regras `docker.images` (safe, `docker image prune -a`), `docker.containers` (review, `docker container prune`), `docker.volumes` (caution, `docker volume prune --all`, porque sem `--all` só os anônimos saem e o número não bateria) e `docker.build-cache` (safe, `docker builder prune -a`).
 - Fontes conferidas em 16/12/2026 na documentação do Docker (df, prune de cada tipo, FAQ do Docker Desktop para Mac).

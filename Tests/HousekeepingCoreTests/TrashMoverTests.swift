@@ -24,6 +24,12 @@ import Testing
         #expect(throws: TrashMover.Failure.outsideRule) { try TrashMover.move(sibling, rule: rule, home: home) }
     }
 
+    @Test func emptyTrashOnlyAsksTheFinder() {
+        #expect(TrashMover.emptyTrashArguments.filter { $0 != "-e" } == [
+            "with timeout of 3600 seconds", "tell application \"Finder\" to empty trash", "end timeout",
+        ])
+    }
+
     @Test func refusesCautionRules() {
         let rule = RuleCatalog.iosBackups
         let finding = Finding(ruleID: rule.id, url: URL(filePath: "/tmp/x"), bytes: 1, lastModified: nil)

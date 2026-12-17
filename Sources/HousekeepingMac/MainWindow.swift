@@ -93,6 +93,10 @@ private struct CategoryDetail: View {
     @State private var failedCount = 0
     @State private var pendingDocker: [Finding] = []
     @State private var dockerFailed = 0
+    @State private var confirmEmptyTrash = false
+    @State private var emptyTrashFailed = false
+
+    private var isTrash: Bool { rule.id == RuleCatalog.trash.id }
 
     private var sorted: [Finding] { findings.sorted(using: sortOrder) }
 
@@ -115,7 +119,17 @@ private struct CategoryDetail: View {
                     .help("Remove the selected items from Docker (⌘⌫). Select All with ⌘A.")
                 }
             }
-            if !rule.paths.isEmpty {
+            if isTrash {
+                ToolbarItem {
+                    Button {
+                        confirmEmptyTrash = true
+                    } label: {
+                        Label("Empty Trash", systemImage: "trash.slash")
+                    }
+                    .disabled(model.isEmptyingTrash)
+                    .help("Ask the Finder to empty the Trash")
+                }
+            } else if !rule.paths.isEmpty {
             ToolbarItem {
                 Button {
                     pendingTrash = findings.filter { selection.contains($0.id) }
@@ -157,6 +171,20 @@ private struct CategoryDetail: View {
         } message: {
             Text("Only the selected items are removed. \(rule.sideEffect) This cannot be undone: Docker removes them, not the Trash.")
         }
+        .confirmationDialog(
+            "Permanently erase \(findings.count) item(s), \(ByteFormat.string(findings.reduce(0) { $0 + $1.bytes })), in the Trash?",
+            isPresented: $confirmEmptyTrash
+        ) {
+            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
+            Button("Empty Trash") {
+                Task { emptyTrashFailed = !(await model.emptyTrash()) }
+            }
+        } message: {
+            Text("The Finder empties the whole Trash. This cannot be undone.")
+        }
+        .alert("The Trash was not emptied", isPresented: $emptyTrashFailed) {} message: {
+            Text("Allow Housekeeping to control the Finder in System Settings > Privacy & Security > Automation, or empty the Trash from the Finder.")
+        }
         .alert(
             "Docker did not remove \(dockerFailed) item(s)",
             isPresented: Binding(get: { dockerFailed > 0 }, set: { if !$0 { dockerFailed = 0 } })
@@ -191,6 +219,13 @@ private struct CategoryDetail: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if let command = rule.suggestedCommand {
                     CommandRow(command: command).frame(maxWidth: 420)
+                }
+                if isTrash {
+                    if model.isEmptyingTrash {
+                        ProgressView("Emptying the Trash…").controlSize(.small)
+                    } else {
+                        Button("Empty Trash…") { confirmEmptyTrash = true }
+                    }
                 }
                 if DockerProbe.canRemove(rule) {
                     if let progress = model.dockerProgress {
