@@ -47,8 +47,8 @@ HOUSEKEEPING_BENCH=1 swift test -c release --filter ScanBenchmark   # tempo de c
    - o `TrashMover` recusa qualquer caminho fora das pastas da regra.
    Nada de `removeItem`, esvaziar a Lixeira ou rodar outros comandos de limpeza: fora o Docker, os comandos (`suggestedCommand`) são só para copiar. Ações livres: mostrar no Finder, copiar o caminho e o comando.
    - **Exceções a "não executar comandos":** argumentos fixos no código, com timeout e teste.
-     - Leitura: `docker system df --format '{{json .}}'` (`DockerProbe.arguments`).
-     - Docker prune, só depois de confirmação que diz que não tem volta (`DockerProbe.pruneArguments`): imagens sem uso, contêineres parados e cache de build. **Nunca volumes** (guardam dados).
+     - Leitura: `docker system df --verbose --format '{{json .}}'` (`DockerProbe.arguments`), que dá um item por imagem, contêiner, volume e entrada de cache.
+     - Remoção no Docker **só dos itens selecionados**, depois de uma confirmação que diz que não tem volta (`DockerProbe.removeCommands`): `image rm <id>` e `container rm <id>`, sem `--force`, para o Docker recusar o que estiver em uso; e `builder prune --all --force --filter id=<id>`, uma chamada por id. O id vem da saída do Docker e só passa se for ASCII alfanumérico. **Nunca volumes** (guardam dados).
      Adicionar outro comando exige pedido explícito da pessoa.
 2. **Toda regra tem fonte.** Cada `Rule` do catálogo tem `safety`, `sideEffect` (o que acontece se remover), `sources` (página oficial lida, de preferência da Apple ou do fabricante da ferramenta) e `checkedOn`. Nunca escrever regra de memória. Na dúvida, o nível é `review` ou `caution`.
 3. **Varredura só leitura e leve: lenta é melhor que pesada.** O app não é essencial para ninguém, então não pode disputar recursos. Uma regra por vez (nunca em paralelo), QoS `.background` (núcleos de eficiência e disco limitado), parar de medir um item assim que algo recente aparece, `autoreleasepool` por arquivo. Não seguir links simbólicos, não atravessar volumes, usar o tamanho alocado (`totalFileAllocatedSize`), respeitar cancelamento. Medir com o `ScanBenchmark` antes e depois de mudar o scanner.

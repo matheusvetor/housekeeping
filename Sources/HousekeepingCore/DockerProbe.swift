@@ -1,18 +1,30 @@
 import Foundation
 
-/// Reclaimable Docker space from `docker system df` (read-only), and the fixed prune
-/// commands the person confirms in the UI. Volumes are never pruned: they hold data (see CLAUDE.md).
+/// Each reclaimable Docker item from `docker system df -v` (read-only), and the removal of the
+/// items the person selected and confirmed. Volumes are never removed: they hold data (see CLAUDE.md).
 public struct DockerProbe: Sendable {
-    static let arguments = ["system", "df", "--format", "{{json .}}"]
+    static let arguments = ["system", "df", "--verbose", "--format", "{{json .}}"]
 
-    /// Rule id → the only prune commands the app runs, after confirmation. `-f` skips Docker's own prompt.
-    static let pruneArguments = [
-        "docker.images": ["image", "prune", "--all", "--force"],
-        "docker.containers": ["container", "prune", "--force"],
-        "docker.build-cache": ["builder", "prune", "--all", "--force"],
+    /// Rule id → the command that removes one item, given its Docker id. No `--force` on `rm`:
+    /// Docker refuses anything in use. `builder prune` needs `--force` only to skip its own prompt,
+    /// and takes one id per call because several `--filter` flags are ANDed.
+    static let removeCommands: [String: @Sendable (String) -> [String]] = [
+        "docker.images": { ["image", "rm", $0] },
+        "docker.containers": { ["container", "rm", $0] },
+        "docker.build-cache": { ["builder", "prune", "--all", "--force", "--filter", "id=\($0)"] },
     ]
 
-    public static func canPrune(_ rule: Rule) -> Bool { pruneArguments[rule.id] != nil }
+    public static func canRemove(_ rule: Rule) -> Bool { removeCommands[rule.id] != nil }
+
+    /// The arguments that remove exactly this item, or nil when it is not removable.
+    /// The id comes from Docker's own output; only plain ASCII letters and digits are accepted.
+    static func removeArguments(_ finding: Finding) -> [String]? {
+        let id = finding.url.lastPathComponent
+        guard let command = removeCommands[finding.ruleID], !id.isEmpty,
+              id.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) })
+        else { return nil }
+        return command(id)
+    }
 
     static let candidates = [
         "/usr/local/bin/docker",
@@ -22,14 +34,6 @@ public struct DockerProbe: Sendable {
 
     /// Where Docker Desktop keeps its disk image; findings point here for "Show in Finder".
     static let dataFolder = "Library/Containers/com.docker.docker/Data/vms/0/data"
-
-    /// `docker system df` type → rule id.
-    static let ruleIDs = [
-        "Images": "docker.images",
-        "Containers": "docker.containers",
-        "Local Volumes": "docker.volumes",
-        "Build Cache": "docker.build-cache",
-    ]
 
     public let home: URL
 
@@ -43,10 +47,10 @@ public struct DockerProbe: Sendable {
         return Self.parse(output, folder: home.appending(path: Self.dataFolder))
     }
 
-    /// Runs the fixed prune command for a Docker rule. False when not allowed, not installed or it failed.
-    public func prune(_ rule: Rule) -> Bool {
-        guard let arguments = Self.pruneArguments[rule.id], let binary else { return false }
-        return Self.run(binary, arguments, timeout: 300) != nil
+    /// Removes one selected item. False when not allowed, Docker is not installed, or Docker refused.
+    public func remove(_ finding: Finding) -> Bool {
+        guard let arguments = Self.removeArguments(finding), let binary else { return false }
+        return Self.run(binary, arguments, timeout: 120) != nil
     }
 
     private var binary: String? {
@@ -55,26 +59,52 @@ public struct DockerProbe: Sendable {
             .first { FileManager.default.isExecutableFile(atPath: $0) }
     }
 
+    /// One finding per item `prune` would remove, so the person sees exactly what goes.
+    /// Each item gets its own path under `folder` (ids stay unique); it does not exist on disk.
     static func parse(_ output: String, folder: URL) -> [Finding] {
-        struct Row: Decodable {
-            let `Type`: String
-            let Reclaimable: String
-            let Active: String
-            let TotalCount: String
+        guard let json = try? JSONSerialization.jsonObject(with: Data(output.utf8)) as? [String: Any] else { return [] }
+        func rows(_ key: String) -> [[String: Any]] { json[key] as? [[String: Any]] ?? [] }
+        func item(_ ruleID: String, _ id: String?, _ label: String, _ size: Any?, _ date: Any?, shared: Bool = false) -> Finding? {
+            guard let id, !id.isEmpty, var bytes = (size as? String).flatMap(bytes), bytes > 0 || shared else { return nil }
+            if shared { bytes = 0 } // its data is counted in another entry, as `docker system df` does
+            return Finding(ruleID: ruleID, url: folder.appending(path: id), label: label, bytes: bytes, lastModified: (date as? String).flatMap(self.date))
         }
-        return output.split(separator: "\n").compactMap { line in
-            guard let row = try? JSONDecoder().decode(Row.self, from: Data(line.utf8)),
-                  let ruleID = ruleIDs[row.Type],
-                  let bytes = bytes(row.Reclaimable), bytes > 0
-            else { return nil }
-            return Finding(
-                ruleID: ruleID,
-                url: folder,
-                label: "\(row.TotalCount) total, \(row.Active) in use",
-                bytes: bytes,
-                lastModified: nil
-            )
+
+        // Images no container uses (stopped ones count): what `image prune -a` removes.
+        let images = rows("Images").filter { $0["Containers"] as? String == "0" }.compactMap { row -> Finding? in
+            let id = (row["ID"] as? String)?.replacingOccurrences(of: "sha256:", with: "")
+            let repo = row["Repository"] as? String ?? "<none>", tag = row["Tag"] as? String ?? "<none>"
+            let label = repo == "<none>" ? "Untagged image \(id?.prefix(12) ?? "")" : "\(repo):\(tag)"
+            return item("docker.images", id, label, row["UniqueSize"], row["CreatedAt"])
         }
+        // Stopped containers: what `container prune` removes (never running or paused ones).
+        let containers = rows("Containers").filter { ["exited", "created", "dead"].contains($0["State"] as? String) }.compactMap { row in
+            item("docker.containers", row["ID"] as? String,
+                 "\(row["Names"] as? String ?? "?") (\(row["Image"] as? String ?? "?")), \(row["Status"] as? String ?? "")",
+                 row["Size"], row["CreatedAt"])
+        }
+        let volumes = rows("Volumes").filter { $0["Links"] as? String == "0" }.compactMap { row in
+            item("docker.volumes", row["Name"] as? String, row["Name"] as? String ?? "?", row["Size"], nil)
+        }
+        let cache = rows("BuildCache").filter { $0["InUse"] as? String == "false" }.compactMap { row in
+            let description = row["Description"] as? String ?? ""
+            let shared = row["Shared"] as? String == "true"
+            let name = description.isEmpty ? "\(row["CacheType"] as? String ?? "cache") \(row["ID"] as? String ?? "")" : description
+            return item("docker.build-cache", row["ID"] as? String, shared ? name + " (shared)" : name,
+                        row["Size"], row["LastUsedAt"], shared: shared)
+        }
+        return images + containers + volumes + cache
+    }
+
+    /// "2026-12-15 16:59:59 +0000 WET" or "2025-11-25 17:32:55.250348169 +0000 UTC".
+    static func date(_ text: String) -> Date? {
+        let parts = text.split(separator: " ")
+        guard parts.count >= 3 else { return nil }
+        let time = parts[1].split(separator: ".")[0]
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss Z"
+        return formatter.date(from: "\(parts[0]) \(time) \(parts[2])")
     }
 
     /// Parses Docker's decimal sizes, e.g. "8.861GB (26%)" or "0B".
@@ -88,8 +118,9 @@ public struct DockerProbe: Sendable {
         return nil
     }
 
-    /// shortcut: polls instead of a termination handler; fine for one small command at a time.
-    private static func run(_ binary: String, _ arguments: [String], timeout: TimeInterval) -> String? {
+    /// Reads the output while the command runs: prune prints one line per removed item, and a
+    /// full pipe (64 KB) would block Docker until the timeout. The timer terminates a stuck command.
+    static func run(_ binary: String, _ arguments: [String], timeout: TimeInterval) -> String? {
         let process = Process()
         process.executableURL = URL(filePath: binary)
         process.arguments = arguments
@@ -98,13 +129,12 @@ public struct DockerProbe: Sendable {
         process.standardError = FileHandle.nullDevice
         do { try process.run() } catch { return nil }
 
-        let deadline = Date(timeIntervalSinceNow: timeout)
-        while process.isRunning, Date() < deadline { Thread.sleep(forTimeInterval: 0.1) }
-        if process.isRunning {
-            process.terminate()
-            return nil
-        }
-        guard process.terminationStatus == 0 else { return nil }
-        return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)
+        let timer = DispatchWorkItem { [process] in process.terminate() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: timer)
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        timer.cancel()
+        guard process.terminationReason == .exit, process.terminationStatus == 0 else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 }

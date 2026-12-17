@@ -6,12 +6,11 @@ import SwiftUI
 struct MainWindow: View {
     static let id = "main"
 
-    let model: AppModel
-    @State private var selectedRuleID: String?
+    @Bindable var model: AppModel
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $selectedRuleID) {
+            List(selection: $model.selectedRuleID) {
                 Section {
                     ForEach(model.groups, id: \.rule.id) { group in
                         SidebarRow(rule: group.rule, bytes: group.bytes)
@@ -35,7 +34,7 @@ struct MainWindow: View {
             .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 340)
         } detail: {
-            if let group = model.groups.first(where: { $0.rule.id == selectedRuleID }) {
+            if let group = model.groups.first(where: { $0.rule.id == model.selectedRuleID }) {
                 CategoryDetail(model: model, rule: group.rule, findings: group.findings)
                     .id(group.rule.id)
             } else if !model.blockedRules.isEmpty, model.groups.isEmpty {
@@ -60,9 +59,9 @@ struct MainWindow: View {
             }
         }
         .navigationTitle("Housekeeping")
-        .onAppear { selectedRuleID = selectedRuleID ?? model.groups.first?.rule.id }
+        .onAppear { model.selectedRuleID = model.selectedRuleID ?? model.groups.first?.rule.id }
         .onChange(of: model.groups.map(\.rule.id)) { _, ids in
-            if selectedRuleID.map(ids.contains) != true { selectedRuleID = ids.first }
+            if model.selectedRuleID.map(ids.contains) != true { model.selectedRuleID = ids.first }
         }
     }
 }
@@ -92,9 +91,8 @@ private struct CategoryDetail: View {
     @State private var sortOrder = [KeyPathComparator(\Finding.bytes, order: .reverse)]
     @State private var pendingTrash: [Finding] = []
     @State private var failedCount = 0
-    @State private var confirmPrune = false
-    @State private var isPruning = false
-    @State private var pruneFailed = false
+    @State private var pendingDocker: [Finding] = []
+    @State private var dockerFailed = 0
 
     private var sorted: [Finding] { findings.sorted(using: sortOrder) }
 
@@ -105,15 +103,16 @@ private struct CategoryDetail: View {
             table
         }
         .toolbar {
-            if DockerProbe.canPrune(rule) {
+            if DockerProbe.canRemove(rule) {
                 ToolbarItem {
                     Button {
-                        confirmPrune = true
+                        pendingDocker = findings.filter { selection.contains($0.id) }
                     } label: {
-                        Label("Clean", systemImage: "trash")
+                        Label("Remove", systemImage: "trash")
                     }
-                    .disabled(isPruning || findings.isEmpty)
-                    .help("Run \(rule.suggestedCommand ?? "docker prune")")
+                    .keyboardShortcut(.delete, modifiers: .command)
+                    .disabled(model.dockerProgress != nil || selection.isEmpty)
+                    .help("Remove the selected items from Docker (⌘⌫). Select All with ⌘A.")
                 }
             }
             if !rule.paths.isEmpty {
@@ -145,20 +144,24 @@ private struct CategoryDetail: View {
                 ? "These are your own files and may be your only copy. You can put them back from the Trash until you empty it."
                 : "You can put them back from the Trash. The space is freed when you empty the Trash.")
         }
-        .confirmationDialog("Run \(rule.suggestedCommand ?? "docker prune")?", isPresented: $confirmPrune) {
+        .confirmationDialog(
+            "Remove \(pendingDocker.count) item(s), \(ByteFormat.string(pendingDocker.reduce(0) { $0 + $1.bytes })), from Docker?",
+            isPresented: Binding(get: { !pendingDocker.isEmpty }, set: { if !$0 { pendingDocker = [] } })
+        ) {
             Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
-            Button("Clean \(ByteFormat.string(findings.reduce(0) { $0 + $1.bytes }))") {
-                isPruning = true
-                Task {
-                    pruneFailed = !(await model.dockerPrune(rule))
-                    isPruning = false
-                }
+            Button("Remove") {
+                let items = pendingDocker
+                selection = []
+                Task { dockerFailed = await model.dockerRemove(items).count }
             }
         } message: {
-            Text("\(rule.sideEffect) This cannot be undone: Docker removes them, not the Trash.")
+            Text("Only the selected items are removed. \(rule.sideEffect) This cannot be undone: Docker removes them, not the Trash.")
         }
-        .alert("Docker could not clean this up", isPresented: $pruneFailed) {} message: {
-            Text("Check that Docker is running, or copy the command and run it in Terminal.")
+        .alert(
+            "Docker did not remove \(dockerFailed) item(s)",
+            isPresented: Binding(get: { dockerFailed > 0 }, set: { if !$0 { dockerFailed = 0 } })
+        ) {} message: {
+            Text("They may be in use, or Docker is not running. They stay in the list.")
         }
         .alert(
             "\(failedCount) item(s) could not be moved to the Trash",
@@ -189,8 +192,16 @@ private struct CategoryDetail: View {
                 if let command = rule.suggestedCommand {
                     CommandRow(command: command).frame(maxWidth: 420)
                 }
-                if isPruning {
-                    ProgressView("Cleaning…").controlSize(.small)
+                if DockerProbe.canRemove(rule) {
+                    if let progress = model.dockerProgress {
+                        ProgressView("Removing \(progress.done) of \(progress.total)…",
+                                     value: Double(progress.done), total: Double(progress.total))
+                            .frame(maxWidth: 320)
+                    } else {
+                        Text("Select items below (⌘A for all), then Remove.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 HStack(spacing: 12) {
                     ForEach(rule.sources, id: \.url) { Link($0.title, destination: $0.url) }
@@ -223,7 +234,7 @@ private struct CategoryDetail: View {
         .contextMenu(forSelectionType: Finding.ID.self) { ids in
             let items = findings.filter { ids.contains($0.id) }
             Button("Show in Finder") {
-                NSWorkspace.shared.activateFileViewerSelecting(items.map(\.url))
+                NSWorkspace.shared.activateFileViewerSelecting(items.map(\.revealURL))
             }
             Button("Copy Path") {
                 NSPasteboard.general.clearContents()
@@ -240,10 +251,20 @@ private struct CategoryDetail: View {
                 Divider()
                 Button("Move to Trash…") { pendingTrash = items }
             }
+            if DockerProbe.canRemove(rule) {
+                Divider()
+                Button("Remove from Docker…") { pendingDocker = items }
+                    .disabled(model.dockerProgress != nil)
+            }
         } primaryAction: { ids in
-            NSWorkspace.shared.activateFileViewerSelecting(findings.filter { ids.contains($0.id) }.map(\.url))
+            NSWorkspace.shared.activateFileViewerSelecting(findings.filter { ids.contains($0.id) }.map(\.revealURL))
         }
     }
+}
+
+extension Finding {
+    /// Docker items are not files: show Docker's data folder instead.
+    var revealURL: URL { FileManager.default.fileExists(atPath: url.path) ? url : url.deletingLastPathComponent() }
 }
 
 private extension Finding {

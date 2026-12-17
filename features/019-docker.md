@@ -21,7 +21,13 @@ O Docker costuma ser o maior consumidor escondido de disco de quem desenvolve: i
 - **O app nunca roda os comandos de prune.** Só copia.
 
 ## Feito
-- `DockerProbe` roda `docker system df --format '{{json .}}'` (timeout de 10 s; nada se o Docker não estiver instalado ou estiver parado) e cria um item por tipo com espaço recuperável.
+- `DockerProbe` roda `docker system df --verbose --format '{{json .}}'` (timeout de 10 s; nada se o Docker não estiver instalado ou estiver parado) e cria **um item por objeto** que o `prune` removeria:
+  - imagens sem contêiner, com o `UniqueSize`;
+  - contêineres parados (`exited`, `created`, `dead`);
+  - volumes sem uso;
+  - entradas de cache fora de uso. As compartilhadas aparecem com 0 B, como no `docker system df`.
+- Os totais batem com o `Reclaimable` do Docker (conferido em 17/12/2026: 8,86 GB, 305 MB e 21,24 GB).
+- "Remove" (⌘⌫ ou menu de contexto) apaga só os itens selecionados, um por vez, com barra de progresso. Cada item some da lista quando o Docker confirma; os recusados (em uso, Docker parado) ficam na lista e geram um alerta. "Ignore" vale para itens do Docker.
 - Regras `docker.images` (safe, `docker image prune -a`), `docker.containers` (review, `docker container prune`), `docker.volumes` (caution, `docker volume prune --all`, porque sem `--all` só os anônimos saem e o número não bateria) e `docker.build-cache` (safe, `docker builder prune -a`).
 - Fontes conferidas em 16/12/2026 na documentação do Docker (df, prune de cada tipo, FAQ do Docker Desktop para Mac).
 - "Mostrar no Finder" abre a pasta do arquivo de disco do Docker Desktop.
@@ -36,7 +42,7 @@ O Docker costuma ser o maior consumidor escondido de disco de quem desenvolve: i
 - Alternativas: OrbStack e Colima usam outros caminhos de VM, mas o mesmo `docker system df` funciona com qualquer um deles. Detectar o contexto ativo com `docker context show`.
 
 ## Critérios de aceite
-- [ ] Os números batem com o `docker system df` no terminal
+- [x] Os números batem com o `docker system df` no terminal
 - [ ] Sem Docker instalado: nada aparece e nada falha
 - [ ] Docker parado: nenhum travamento (timeout respeitado)
 - [x] Nenhum comando além da allowlist de leitura é executado (teste)

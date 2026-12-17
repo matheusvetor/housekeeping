@@ -55,7 +55,10 @@ struct MenuContentView: View {
     private var categories: some View {
         VStack(spacing: 8) {
             ForEach(model.groups, id: \.rule.id) { group in
-                CategoryCard(rule: group.rule, findings: group.findings, bytes: group.bytes)
+                CategoryCard(rule: group.rule, findings: group.findings, bytes: group.bytes) {
+                    model.selectedRuleID = group.rule.id
+                    openWindow(id: MainWindow.id)
+                }
             }
         }
         .padding(12)
@@ -163,6 +166,8 @@ private struct CategoryCard: View {
     let rule: Rule
     let findings: [Finding]
     let bytes: Int64
+    /// Opens this category in the main window, where cleaning is confirmed.
+    let openInWindow: () -> Void
     @State private var expanded = false
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -208,7 +213,19 @@ private struct CategoryCard: View {
                     if let command = rule.suggestedCommand {
                         CommandRow(command: command)
                     }
-                    ForEach(findings) { FindingRow(finding: $0) }
+                    if DockerProbe.canRemove(rule) {
+                        Button("Choose Items to Remove…", action: openInWindow)
+                            .controlSize(.small)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 4)
+                    }
+                    ForEach(findings.sorted { $0.bytes > $1.bytes }.prefix(10)) { FindingRow(finding: $0) }
+                    if findings.count > 10 {
+                        Button("\(findings.count - 10) more in the window…", action: openInWindow)
+                            .buttonStyle(.link)
+                            .font(.caption)
+                            .padding(.horizontal, 6)
+                    }
                     ForEach(rule.sources, id: \.url) { source in
                         Link(source.title, destination: source.url)
                             .font(.caption2)
@@ -274,7 +291,7 @@ private struct FindingRow: View {
     }
 
     private func reveal() {
-        NSWorkspace.shared.activateFileViewerSelecting([finding.url])
+        NSWorkspace.shared.activateFileViewerSelecting([finding.revealURL])
     }
 }
 

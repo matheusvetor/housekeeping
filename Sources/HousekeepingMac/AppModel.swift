@@ -9,6 +9,8 @@ final class AppModel {
     private(set) var disk: DiskInfo?
     private(set) var lastScan: Date?
     private(set) var isScanning = false
+    /// Category shown in the main window; the popover sets it to open a category there.
+    var selectedRuleID: String?
     /// Rules skipped because they need Full Disk Access, which is not granted.
     private(set) var blockedRules: [Rule] = []
 
@@ -59,12 +61,24 @@ final class AppModel {
         return failed
     }
 
-    /// Runs the rule's fixed `docker … prune` off the main thread, then drops its finding.
-    /// Returns false when Docker failed or is not running.
-    func dockerPrune(_ rule: Rule) async -> Bool {
-        let ok = await Task.detached(priority: .utility) { DockerProbe().prune(rule) }.value
-        if ok { findings.removeAll { $0.ruleID == rule.id } }
-        return ok
+    /// Items removed so far / total, while a Docker removal runs.
+    private(set) var dockerProgress: (done: Int, total: Int)?
+
+    /// Removes the selected Docker items one by one, off the main thread, dropping each from
+    /// the list as it goes. Returns the ones Docker refused (in use, or Docker not running).
+    func dockerRemove(_ items: [Finding]) async -> [Finding] {
+        var failed: [Finding] = []
+        dockerProgress = (0, items.count)
+        for (index, item) in items.enumerated() {
+            if await Task.detached(priority: .utility, operation: { DockerProbe().remove(item) }).value {
+                findings.removeAll { $0.id == item.id }
+            } else {
+                failed.append(item)
+            }
+            dockerProgress = (index + 1, items.count)
+        }
+        dockerProgress = nil
+        return failed
     }
 
     func ignore(_ items: [Finding]) {
