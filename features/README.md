@@ -32,7 +32,7 @@ Onde mexer (HousekeepingCore × HousekeepingMac), fontes, decisões.
 | 001 | [App de barra de menus](001-app-barra-de-menus.md) | em andamento |
 | 002 | [Motor de varredura](002-motor-de-varredura.md) | em andamento |
 | 003 | [Catálogo de regras e níveis de segurança](003-catalogo-de-regras.md) | em andamento |
-| 004 | [Varredura periódica](004-varredura-periodica.md) | planejada |
+| 004 | [Varredura periódica](004-varredura-periodica.md) | em andamento |
 | 005 | [Caches e logs do usuário](005-caches-e-logs.md) | planejada |
 | 006 | [Lixeira, Downloads antigos e instaladores](006-lixeira-downloads-instaladores.md) | em andamento |
 | 007 | [Ferramentas de desenvolvimento](007-ferramentas-de-desenvolvimento.md) | em andamento |

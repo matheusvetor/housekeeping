@@ -1,10 +1,11 @@
 import Foundation
 
 public extension Rule {
-    /// Only items macOS or a tool recreates. Never `caution` (may hold the person's data),
-    /// never rules without paths (Docker: use its commands), never the Trash itself.
+    /// Items macOS or a tool recreates, plus old Downloads (the person's own files, so the UI warns).
+    /// Never other `caution` rules (iOS backups), never rules without paths (Docker: `DockerProbe.prune`),
+    /// never the Trash itself.
     var allowsMoveToTrash: Bool {
-        safety != .caution && !paths.isEmpty && id != RuleCatalog.trash.id
+        (safety != .caution || id == RuleCatalog.oldDownloads.id) && !paths.isEmpty && id != RuleCatalog.trash.id
     }
 }
 

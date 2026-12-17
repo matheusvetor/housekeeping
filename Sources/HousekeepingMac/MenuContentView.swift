@@ -81,6 +81,9 @@ struct MenuContentView: View {
             }
             .keyboardShortcut("o")
 
+            SettingsLink { Text("Settings…") }
+                .keyboardShortcut(",")
+
             Button {
                 Task { await model.scan() }
             } label: {

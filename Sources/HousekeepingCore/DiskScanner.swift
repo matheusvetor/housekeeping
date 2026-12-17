@@ -13,19 +13,20 @@ public struct DiskScanner: Sendable {
         self.now = now
     }
 
-    /// Scans every rule in parallel and returns findings sorted by size, largest first.
+    /// Scans every rule and returns findings sorted by size, largest first.
     /// An item found by more than one rule is kept once, for the rule listed first,
     /// so specific rules (e.g. Homebrew) go before broad ones (e.g. all caches).
     /// Rules run one after another, never in parallel: a slow scan is fine, a busy Mac is not.
-    public func scan(rules: [Rule]) async -> [Finding] {
+    public func scan(rules: [Rule], ignoring ignore: IgnoreList = IgnoreList()) async -> [Finding] {
         var seen = Set<String>()
         return rules
-            .flatMap { scan(rule: $0) }
+            .filter(ignore.allows)
+            .flatMap { scan(rule: $0, ignoring: ignore) }
             .filter { seen.insert($0.url.standardizedFileURL.path).inserted }
             .sorted { $0.bytes > $1.bytes }
     }
 
-    public func scan(rule: Rule) -> [Finding] {
+    public func scan(rule: Rule, ignoring ignore: IgnoreList = IgnoreList()) -> [Finding] {
         let fm = FileManager.default
         let cutoff = now().addingTimeInterval(-rule.minAge)
         var findings: [Finding] = []
@@ -47,7 +48,9 @@ public struct DiskScanner: Sendable {
 
             for target in targets {
                 if Task.isCancelled { return findings }
-                guard isRealDirectoryOrFile(target) else { continue }
+                guard isRealDirectoryOrFile(target),
+                      !ignore.items.contains(rule.id + ":" + target.path)
+                else { continue }
                 guard let measure = Self.measure(target, stopIfNewerThan: rule.minAge > 0 ? cutoff : nil),
                       measure.bytes > 0
                 else { continue }

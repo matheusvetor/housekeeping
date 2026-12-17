@@ -34,6 +34,15 @@ import Testing
         #expect(findings.isEmpty)
     }
 
+    @Test func prunesOnlyRecreatableTypesNeverVolumes() {
+        #expect(!DockerProbe.canPrune(RuleCatalog.dockerVolumes))
+        #expect(Set(DockerProbe.pruneArguments.keys) == ["docker.images", "docker.containers", "docker.build-cache"])
+        for arguments in DockerProbe.pruneArguments.values {
+            #expect(arguments[1] == "prune" && arguments.last == "--force")
+            #expect(!arguments.contains("volume") && !arguments.contains("--volumes"))
+        }
+    }
+
     @Test func onlyRunsTheReadOnlyCommand() {
         #expect(DockerProbe.arguments == ["system", "df", "--format", "{{json .}}"])
     }

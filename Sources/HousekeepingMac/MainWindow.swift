@@ -16,6 +16,9 @@ struct MainWindow: View {
                     ForEach(model.groups, id: \.rule.id) { group in
                         SidebarRow(rule: group.rule, bytes: group.bytes)
                             .tag(group.rule.id)
+                            .contextMenu {
+                                Button("Ignore This Category") { model.ignore(group.rule) }
+                            }
                     }
                 } header: {
                     Text("Can be removed: \(ByteFormat.string(model.recoverableBytes))")
@@ -89,6 +92,9 @@ private struct CategoryDetail: View {
     @State private var sortOrder = [KeyPathComparator(\Finding.bytes, order: .reverse)]
     @State private var pendingTrash: [Finding] = []
     @State private var failedCount = 0
+    @State private var confirmPrune = false
+    @State private var isPruning = false
+    @State private var pruneFailed = false
 
     private var sorted: [Finding] { findings.sorted(using: sortOrder) }
 
@@ -99,6 +105,18 @@ private struct CategoryDetail: View {
             table
         }
         .toolbar {
+            if DockerProbe.canPrune(rule) {
+                ToolbarItem {
+                    Button {
+                        confirmPrune = true
+                    } label: {
+                        Label("Clean", systemImage: "trash")
+                    }
+                    .disabled(isPruning || findings.isEmpty)
+                    .help("Run \(rule.suggestedCommand ?? "docker prune")")
+                }
+            }
+            if !rule.paths.isEmpty {
             ToolbarItem {
                 Button {
                     pendingTrash = findings.filter { selection.contains($0.id) }
@@ -109,18 +127,38 @@ private struct CategoryDetail: View {
                 .disabled(!rule.allowsMoveToTrash || selection.isEmpty)
                 .help(rule.allowsMoveToTrash ? "Move selected items to the Trash (⌘⌫)" : "Items in this category are not moved by Housekeeping")
             }
+            }
         }
         .confirmationDialog(
             trashTitle,
             isPresented: Binding(get: { !pendingTrash.isEmpty }, set: { if !$0 { pendingTrash = [] } })
         ) {
-            Button("Move to Trash", role: .destructive) {
+            // Cancel is the default (Return). No .destructive role: its red label is hard to read on macOS; the wording says what happens.
+            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
+            Button("Move to Trash") {
                 failedCount = model.moveToTrash(pendingTrash).count
                 selection = []
                 pendingTrash = []
             }
         } message: {
-            Text("You can put them back from the Trash. The space is freed when you empty the Trash.")
+            Text(rule.safety == .caution
+                ? "These are your own files and may be your only copy. You can put them back from the Trash until you empty it."
+                : "You can put them back from the Trash. The space is freed when you empty the Trash.")
+        }
+        .confirmationDialog("Run \(rule.suggestedCommand ?? "docker prune")?", isPresented: $confirmPrune) {
+            Button("Cancel", role: .cancel) {}.keyboardShortcut(.defaultAction)
+            Button("Clean \(ByteFormat.string(findings.reduce(0) { $0 + $1.bytes }))") {
+                isPruning = true
+                Task {
+                    pruneFailed = !(await model.dockerPrune(rule))
+                    isPruning = false
+                }
+            }
+        } message: {
+            Text("\(rule.sideEffect) This cannot be undone: Docker removes them, not the Trash.")
+        }
+        .alert("Docker could not clean this up", isPresented: $pruneFailed) {} message: {
+            Text("Check that Docker is running, or copy the command and run it in Terminal.")
         }
         .alert(
             "\(failedCount) item(s) could not be moved to the Trash",
@@ -150,6 +188,9 @@ private struct CategoryDetail: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if let command = rule.suggestedCommand {
                     CommandRow(command: command).frame(maxWidth: 420)
+                }
+                if isPruning {
+                    ProgressView("Cleaning…").controlSize(.small)
                 }
                 HStack(spacing: 12) {
                     ForEach(rule.sources, id: \.url) { Link($0.title, destination: $0.url) }
@@ -190,6 +231,10 @@ private struct CategoryDetail: View {
                     items.map { $0.url.path(percentEncoded: false) }.joined(separator: "\n"),
                     forType: .string
                 )
+            }
+            Button(items.count == 1 ? "Ignore" : "Ignore \(items.count) Items") {
+                model.ignore(items)
+                selection.subtract(ids)
             }
             if rule.allowsMoveToTrash {
                 Divider()

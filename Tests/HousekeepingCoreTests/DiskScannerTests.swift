@@ -48,6 +48,20 @@ import Testing
         #expect(findings[1].bytes >= 5_000)
     }
 
+    @Test func skipsIgnoredItemsAndRules() async throws {
+        let home = try makeHome(["Cache/a/one.bin": 1_000, "Cache/b/two.bin": 1_000])
+        defer { try? FileManager.default.removeItem(at: home) }
+        let scanner = DiskScanner(home: home)
+        let first = await scanner.scan(rules: [rule()])
+        let ignoredA = try #require(first.first { $0.url.lastPathComponent == "a" })
+
+        let byItem = await scanner.scan(rules: [rule()], ignoring: IgnoreList(items: [ignoredA.id]))
+        #expect(byItem.map(\.url.lastPathComponent) == ["b"])
+
+        let byRule = await scanner.scan(rules: [rule()], ignoring: IgnoreList(ruleIDs: ["test"]))
+        #expect(byRule.isEmpty)
+    }
+
     @Test func doesNotFollowSymbolicLinks() async throws {
         let home = try makeHome([
             "Cache/a/one.bin": 1_000,

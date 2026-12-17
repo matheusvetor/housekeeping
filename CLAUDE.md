@@ -10,8 +10,8 @@ App de macOS na barra de menus que, de tempos em tempos, varre o disco e **lista
 
 | Caminho | O que é |
 |---|---|
-| `Sources/HousekeepingCore/` | Regras, varredura e disco. **Sem SwiftUI/AppKit.** `Rule`, `Finding`, `SafetyLevel`, `RuleCatalog`, `DiskScanner`, `DiskInfo`, `FullDiskAccess`, `DockerProbe`, `TrashMover` |
-| `Sources/HousekeepingMac/` | App: `MenuBarExtra` (`HousekeepingApp`), `MainWindow` (janela com barra lateral e tabela), `DockPresence` (ícone no Dock só com a janela aberta), `AppModel` (`@Observable @MainActor`), `ScanScheduler`, `MenuContentView` (popover) |
+| `Sources/HousekeepingCore/` | Regras, varredura e disco. **Sem SwiftUI/AppKit.** `Rule`, `Finding`, `SafetyLevel`, `RuleCatalog`, `DiskScanner`, `DiskInfo`, `FullDiskAccess`, `DockerProbe`, `TrashMover`, `IgnoreList` (itens e regras ocultos; o scanner nem mede o que foi ignorado) |
+| `Sources/HousekeepingMac/` | App: `MenuBarExtra` (`HousekeepingApp`), `MainWindow` (janela com barra lateral e tabela), `DockPresence` (ícone no Dock só com a janela aberta), `AppModel` (`@Observable @MainActor`), `ScanScheduler`, `MenuContentView` (popover), `SettingsView` (⌘,: intervalo, bateria, abrir ao iniciar, categorias e itens ignorados) |
 | `Tests/HousekeepingCoreTests/` | Swift Testing, com árvores temporárias de arquivos |
 | `Resources/Info.plist` | `LSUIElement = true`, bundle id `com.vetor.housekeeping` |
 | `scripts/build-app.sh` | Monta `build/Housekeeping.app`. Assina com `HOUSEKEEPING_SIGN_IDENTITY`, senão com o primeiro certificado "Apple Development", senão ad-hoc. Certificado fixo = o macOS não esquece as permissões a cada build |
@@ -41,12 +41,15 @@ HOUSEKEEPING_BENCH=1 swift test -c release --filter ScanBenchmark   # tempo de c
 
 ## Regras
 
-1. **Nunca apagar direto.** A única mudança permitida no disco é **mover para a Lixeira**, e só por `TrashMover` (o único lugar que chama `trashItem`):
+1. **Nunca apagar direto.** A mudança permitida no disco é **mover para a Lixeira**, e só por `TrashMover` (o único lugar que chama `trashItem`). A outra exceção é o Docker (abaixo):
    - sempre com confirmação na interface, mostrando quantidade e tamanho;
-   - só regras `safe`/`review` com pastas (`Rule.allowsMoveToTrash`): nunca `caution` (backups, volumes do Docker, Downloads), nunca o Docker, nunca a própria Lixeira;
+   - só regras `safe`/`review` com pastas (`Rule.allowsMoveToTrash`), mais Downloads antigos (`caution`, com aviso extra na confirmação). Nunca backups do iOS, nunca a própria Lixeira;
    - o `TrashMover` recusa qualquer caminho fora das pastas da regra.
-   Nada de `removeItem`, esvaziar a Lixeira ou rodar comandos de limpeza: esses comandos (`suggestedCommand`) são só para copiar. Ações livres: mostrar no Finder, copiar o caminho e o comando.
-   - **Única exceção a "não executar comandos":** comandos de **leitura** fixos no código. Hoje só `docker system df --format '{{json .}}'` (`DockerProbe.arguments`, com teste). Adicionar outro exige o mesmo: argumentos fixos, só leitura, timeout e teste.
+   Nada de `removeItem`, esvaziar a Lixeira ou rodar outros comandos de limpeza: fora o Docker, os comandos (`suggestedCommand`) são só para copiar. Ações livres: mostrar no Finder, copiar o caminho e o comando.
+   - **Exceções a "não executar comandos":** argumentos fixos no código, com timeout e teste.
+     - Leitura: `docker system df --format '{{json .}}'` (`DockerProbe.arguments`).
+     - Docker prune, só depois de confirmação que diz que não tem volta (`DockerProbe.pruneArguments`): imagens sem uso, contêineres parados e cache de build. **Nunca volumes** (guardam dados).
+     Adicionar outro comando exige pedido explícito da pessoa.
 2. **Toda regra tem fonte.** Cada `Rule` do catálogo tem `safety`, `sideEffect` (o que acontece se remover), `sources` (página oficial lida, de preferência da Apple ou do fabricante da ferramenta) e `checkedOn`. Nunca escrever regra de memória. Na dúvida, o nível é `review` ou `caution`.
 3. **Varredura só leitura e leve: lenta é melhor que pesada.** O app não é essencial para ninguém, então não pode disputar recursos. Uma regra por vez (nunca em paralelo), QoS `.background` (núcleos de eficiência e disco limitado), parar de medir um item assim que algo recente aparece, `autoreleasepool` por arquivo. Não seguir links simbólicos, não atravessar volumes, usar o tamanho alocado (`totalFileAllocatedSize`), respeitar cancelamento. Medir com o `ScanBenchmark` antes e depois de mudar o scanner.
 4. **Privacidade.** Nada sai do Mac. Sem telemetria e sem rede. O conteúdo dos arquivos nunca é lido, só metadados. Full Disk Access é opcional, e a regra declara se precisa dele (`requiresFullDiskAccess`).

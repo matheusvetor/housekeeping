@@ -1,4 +1,5 @@
 import Foundation
+import IOKit.ps
 
 /// Periodic scan through the system scheduler, which picks a good moment
 /// (idle, on power) and may postpone the work.
@@ -26,6 +27,10 @@ final class ScanScheduler: @unchecked Sendable {
                 completion(.finished)
             }
         }
+    }
+
+    static var isOnBattery: Bool {
+        IOPSGetProvidingPowerSourceType(nil)?.takeUnretainedValue() as String? == kIOPMBatteryPowerKey
     }
 
     func stop() {

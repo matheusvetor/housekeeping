@@ -13,6 +13,13 @@ final class AppModel {
     private(set) var blockedRules: [Rule] = []
 
     let rules: [Rule]
+    /// What the person chose to hide; saved on every change.
+    private(set) var ignore: IgnoreList = {
+        let data = UserDefaults.standard.data(forKey: SettingsKey.ignoreList)
+        return data.flatMap { try? JSONDecoder().decode(IgnoreList.self, from: $0) } ?? IgnoreList()
+    }() {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(ignore), forKey: SettingsKey.ignoreList) }
+    }
     private let scanner = DiskScanner()
     private var scanTask: Task<[Finding], Never>?
     @ObservationIgnored private var scheduler: ScanScheduler?
@@ -52,13 +59,49 @@ final class AppModel {
         return failed
     }
 
+    /// Runs the rule's fixed `docker … prune` off the main thread, then drops its finding.
+    /// Returns false when Docker failed or is not running.
+    func dockerPrune(_ rule: Rule) async -> Bool {
+        let ok = await Task.detached(priority: .utility) { DockerProbe().prune(rule) }.value
+        if ok { findings.removeAll { $0.ruleID == rule.id } }
+        return ok
+    }
+
+    func ignore(_ items: [Finding]) {
+        ignore.items.formUnion(items.map(\.id))
+        findings.removeAll { !ignore.allows($0) }
+    }
+
+    func ignore(_ rule: Rule) {
+        ignore.ruleIDs.insert(rule.id)
+        findings.removeAll { !ignore.allows($0) }
+        blockedRules.removeAll { $0.id == rule.id }
+    }
+
+    /// Undoing only takes effect on the next scan, which measures the item again.
+    func setIgnored(_ ignored: Bool, rule: Rule) {
+        if ignored { ignore(rule) } else { ignore.ruleIDs.remove(rule.id) }
+    }
+
+    func unignore(item id: String) {
+        ignore.items.remove(id)
+    }
+
     private func start() {
-        let scheduler = ScanScheduler { [weak self] in
+        restartScheduler()
+        Task { await scan() }
+    }
+
+    /// Applies the interval from Settings right away.
+    func restartScheduler() {
+        scheduler?.stop()
+        let scheduler = ScanScheduler(interval: SettingsKey.scanInterval) { [weak self] in
+            // Manual scans always run; the periodic one waits for power unless allowed.
+            if ScanScheduler.isOnBattery, !UserDefaults.standard.bool(forKey: SettingsKey.scanOnBattery) { return }
             await self?.scan()
         }
         self.scheduler = scheduler
         scheduler.start()
-        Task { await scan() }
     }
 
     /// Runs one scan; a new call replaces a scan in progress.
@@ -68,11 +111,13 @@ final class AppModel {
         disk = DiskInfo.current()
         // Checked on every scan: the person may have granted access since the last one.
         let hasAccess = FullDiskAccess.isGranted()
-        let allowed = rules.filter { !$0.requiresFullDiskAccess || hasAccess }
-        blockedRules = rules.filter { $0.requiresFullDiskAccess && !hasAccess }
+        let active = rules.filter(ignore.allows)
+        let allowed = active.filter { !$0.requiresFullDiskAccess || hasAccess }
+        blockedRules = active.filter { $0.requiresFullDiskAccess && !hasAccess }
         let scanner = scanner
+        let ignore = ignore
         let task = Task.detached(priority: .background) {
-            await scanner.scan(rules: allowed) + DockerProbe().findings()
+            await scanner.scan(rules: allowed, ignoring: ignore) + DockerProbe().findings().filter(ignore.allows)
         }
         scanTask = task
         let result = await task.value

@@ -1,9 +1,18 @@
 import Foundation
 
-/// Reclaimable Docker space from `docker system df`, the only command this app runs:
-/// it is read-only. Prune commands are shown to copy, never run (see CLAUDE.md).
+/// Reclaimable Docker space from `docker system df` (read-only), and the fixed prune
+/// commands the person confirms in the UI. Volumes are never pruned: they hold data (see CLAUDE.md).
 public struct DockerProbe: Sendable {
     static let arguments = ["system", "df", "--format", "{{json .}}"]
+
+    /// Rule id → the only prune commands the app runs, after confirmation. `-f` skips Docker's own prompt.
+    static let pruneArguments = [
+        "docker.images": ["image", "prune", "--all", "--force"],
+        "docker.containers": ["container", "prune", "--force"],
+        "docker.build-cache": ["builder", "prune", "--all", "--force"],
+    ]
+
+    public static func canPrune(_ rule: Rule) -> Bool { pruneArguments[rule.id] != nil }
 
     static let candidates = [
         "/usr/local/bin/docker",
@@ -30,11 +39,20 @@ public struct DockerProbe: Sendable {
 
     /// Empty when Docker is not installed, not running, or slow to answer.
     public func findings() -> [Finding] {
-        let binary = Self.candidates
+        guard let binary, let output = Self.run(binary, Self.arguments, timeout: 10) else { return [] }
+        return Self.parse(output, folder: home.appending(path: Self.dataFolder))
+    }
+
+    /// Runs the fixed prune command for a Docker rule. False when not allowed, not installed or it failed.
+    public func prune(_ rule: Rule) -> Bool {
+        guard let arguments = Self.pruneArguments[rule.id], let binary else { return false }
+        return Self.run(binary, arguments, timeout: 300) != nil
+    }
+
+    private var binary: String? {
+        Self.candidates
             .map { $0.replacingOccurrences(of: "~", with: home.path) }
             .first { FileManager.default.isExecutableFile(atPath: $0) }
-        guard let binary, let output = Self.run(binary) else { return [] }
-        return Self.parse(output, folder: home.appending(path: Self.dataFolder))
     }
 
     static func parse(_ output: String, folder: URL) -> [Finding] {
@@ -70,8 +88,8 @@ public struct DockerProbe: Sendable {
         return nil
     }
 
-    /// shortcut: polls instead of a termination handler; fine for one small command per scan.
-    private static func run(_ binary: String) -> String? {
+    /// shortcut: polls instead of a termination handler; fine for one small command at a time.
+    private static func run(_ binary: String, _ arguments: [String], timeout: TimeInterval) -> String? {
         let process = Process()
         process.executableURL = URL(filePath: binary)
         process.arguments = arguments
@@ -80,7 +98,7 @@ public struct DockerProbe: Sendable {
         process.standardError = FileHandle.nullDevice
         do { try process.run() } catch { return nil }
 
-        let deadline = Date(timeIntervalSinceNow: 10)
+        let deadline = Date(timeIntervalSinceNow: timeout)
         while process.isRunning, Date() < deadline { Thread.sleep(forTimeInterval: 0.1) }
         if process.isRunning {
             process.terminate()

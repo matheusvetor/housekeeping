@@ -7,7 +7,8 @@ import Testing
         let allowed = Set(RuleCatalog.builtIn.filter(\.allowsMoveToTrash).map(\.id))
         #expect(allowed.contains("xcode.derived-data"))
         #expect(allowed.contains("user.caches"))
-        for rule in RuleCatalog.builtIn where rule.safety == .caution || rule.paths.isEmpty {
+        #expect(allowed.contains("user.old-downloads"))
+        for rule in RuleCatalog.builtIn where (rule.safety == .caution && rule.id != "user.old-downloads") || rule.paths.isEmpty {
             #expect(!allowed.contains(rule.id), "\(rule.id) must not be trashable")
         }
         #expect(!allowed.contains("user.trash"))
